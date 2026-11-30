@@ -28,13 +28,14 @@ use Klxm\Gebietskarten\Repo;
 return [
     'name' => 'gebietskarten',
     'label' => 'Gebietskarten – Regionen, Kreise und Vertriebsgebiete auf freien Karten',
-    'version' => '0.8.0',
+    'version' => '0.9.0',
     'requires' => '>=1.0.0',
     'description' => 'Flächen einer Kartengrundlage (Deutschland: Länder, Kreise, Gemeinden – BKG VG250) zu Gebieten zusammenfassen, je Gebiet Infos pflegen und als zugängliche Karte ausgeben. Gebiete auch aus einer Datentabelle.',
     'author' => 'KLXM Crossmedia GmbH and contributors',
     'license' => 'MIT',
     'provides' => ['Menüpunkt „Gebietskarten“ (Karten, Gebiete, Kartendaten)', 'Block „Gebietskarte“', 'Recht „Gebietskarten bearbeiten“',
-        'Befehle gebietskarten:daten und gebietskarten:selftest', 'Website-Vorlagen: Karten mitnehmen, Gebiet der neuen Website'],
+        'Befehle gebietskarten:daten und gebietskarten:selftest', 'Website-Vorlagen: Karten mitnehmen, Gebiet der neuen Website',
+        'MCP-Werkzeuge: Karten lesen, Flächen suchen, Karten und Gebiete anlegen, Flächen zuordnen'],
     'commands' => ['gebietskarten:daten', 'gebietskarten:data', 'gebietskarten:selftest'],
     'usage' => function (): ?string {
         try {
@@ -101,6 +102,11 @@ return [
             }
             return $out;
         });
+
+        // MCP (Core ≥ Extension::mcpTool): Karten lesen, Flächen per Name/AGS finden, Karten und Gebiete anlegen, Flächen zuordnen
+        if ($on && method_exists($x, 'mcpTool')) {
+            foreach (Klxm\Gebietskarten\Mcp::tools() as $tool) $x->mcpTool($tool);
+        }
 
         $x->routes(function (Core\Http\Router $r): void {
             $c = AdminController::class;

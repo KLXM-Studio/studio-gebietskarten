@@ -134,6 +134,15 @@
     Tabelle an. Mit dem Feld <b>Website</b> (Schlüssel oder Adresse der Website) hebt die Darstellung „Gebiet dieser Website“ auf jeder Website
     ihr eigenes Gebiet hervor.</p>
 
+  <h3 id="gebietskarten-ki">Mit einem KI-Agenten (MCP)</h3>
+  <p>Ein KI-Agent mit Zugang zur Website (Handbuch &amp; Hilfe → KI-Agenten) kann Gebietskarten lesen und pflegen: Karten und Gebiete
+    auflisten, Gemeinden und Kreise per Name finden, Karten und Gebiete anlegen und Flächen zuordnen – z. B. „Leg die Regionalgruppe
+    Niederrhein an und ordne ihr die Kreise Wesel und Kleve zu.“ Bei Karten aus einer Datentabelle legt er den Eintrag an und schreibt
+    die Flächen in dessen Feld (auch bei Entwürfen; auf der Karte erscheint das Gebiet, sobald der Eintrag veröffentlicht ist).
+    Mehrdeutige Namen (etwa „Neustadt“) fragt er mit den Kandidaten nach. Eine Fläche gehört immer nur einem Gebiet: Wer sie einem
+    anderen Gebiet zuordnet, nimmt sie dem bisherigen weg. Ändern geht nur mit einem Zugang mit direkter Ausführung – bei „zur
+    Freigabe“ meldet der Agent, dass es so nicht geht.</p>
+
   <h3 id="gebietskarten-grafik">Als Grafik weiterbearbeiten</h3>
   <p>Der Knopf <b>Als Grafik weiterbearbeiten</b> legt die Karte als SVG in der Mediathek ab (mit festen Farben, Namen und Quellenvermerk) und
     öffnet sie im Grafik-Editor, wenn er eingeschaltet ist – etwa für ein Plakat oder einen Social-Media-Beitrag. Ohne Grafik-Editor heißt der Knopf

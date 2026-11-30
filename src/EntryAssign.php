@@ -103,15 +103,26 @@ final class EntryAssign
 
     /**
      * Zuordnung speichern: je Eintrag die vollständige Liste der Flächen dieser Karte. Nur geänderte Einträge werden gespeichert.
+     * $drafts: Einträge, die (noch) kein Gebiet der Karte sind – z. B. gerade über MCP angelegte Entwürfe; sie bekommen das Feld
+     * ebenso (die Karte zeigt nur veröffentlichte Einträge).
      * @param array<int, list<string>> $byEntry
+     * @param list<int> $drafts
      * @return array{saved: int, errors: array<int, string>}
      */
-    public static function save(array $map, array $byEntry): array
+    public static function save(array $map, array $byEntry, array $drafts = []): array
     {
         $t = Bound::table($map);
         if (($why = self::mapReason($t, $map)) !== null || !$t) return ['saved' => 0, 'errors' => [0 => (string) $why]];
         $field = (array) self::field($t, $map);
         $regions = Bound::regionsOf($map);
+        $known = array_flip(array_column($regions, 'id'));
+        foreach ($drafts as $did) {
+            if (isset($known[(int) $did]) || !($e = Entries::find($t, (int) $did))) continue;
+            $raw = $e[$field['name']] ?? '';
+            $list = is_array($raw) ? array_map('strval', $raw) : preg_split('~[,;\n\r]+~', (string) $raw, -1, PREG_SPLIT_NO_EMPTY);
+            $regions[] = ['id' => (int) $e['id'], 'key' => 'e' . (int) $e['id'], 'name' => Entries::title($t, $e), 'units' => [],
+                'raw' => array_values(array_filter(array_map('trim', (array) $list), fn($v) => $v !== ''))];
+        }
         $geo = Render::geometry($map, $regions);
         $units = Bases::units($map['base'], $map['level'], $map['scope'])['units'];
         $style = self::style($regions);

@@ -41,6 +41,7 @@ Einschalten je Website unter **Administration → Funktionen & Erweiterungen** o
 | Kartengrundlage | Deutschland: Bundesländer, Kreise und kreisfreie Städte (im Paket), Gemeinden je Land (zum Nachladen). Ausschnitt: einzelne Länder oder ganz Deutschland. |
 | Verwaltung | **Gebietskarten** im Menü: Karte anlegen, Gebiete bilden per Klick auf die Karte oder per Liste mit Suche (Tastatur), Gebiete sortieren (Ziehen, Pfeil-Knöpfe, `Alt`+`↑/↓`), Angaben je Gebiet mit Linkauswahl und Mediathek, Vorschau hell/dunkel mit den Farben des Kits und den Design-Werten der Website, Kartendaten nachladen. |
 | Datentabelle | Gebiete statt hier aus einer Datentabelle: ein Eintrag = ein Gebiet, Flächen als Namen oder amtliche Schlüssel in einem Feld. **Zuordnung per Klick** schreibt das Feld der Einträge – mit den Rechten, Versionen und dem Protokoll des Cores. Auch geteilte Tabellen im Netzwerk – jede Website hebt „ihr“ Gebiet hervor (Feld „Website“). |
+| KI-Agenten (MCP) | Karten und Gebiete lesen, Gemeinden/Kreise per Name finden (mehrdeutige mit Rückfrage), Karten und Gebiete anlegen, Flächen zuordnen – bei Datentabellen in das Feld der Einträge, auch Entwürfe. |
 | Farben | Design-Farben des Kits, Palette (Okabe-Ito, erweitert; automatisch ohne Grau, Nachbarn verschieden) oder eigene Farbe – eigene Farben mit Wert **im Dunkeln** (eigenes Feld oder automatisch, Beschriftung ≥ 4,5:1). |
 | „In deiner Nähe“ | Für die Blöcke Personen, Nächste Termine und Datenliste des Cores: PLZ oder Ort eingeben → Fläche (PLZ-Tabelle, Gemeinde, Kreis, Land – offline, ohne Dritte) → zuständiges Gebiet bzw. Website (Netzwerk); danach Einträge im Umkreis. |
 | Block „Gebietskarte“ | Übersicht, ein Gebiet hervorheben, Gebiet dieser Seite oder Website; Klick öffnet den Link, ein Info-Fenster oder nichts. Liste der Gebiete als Alternative, Quellenvermerk unter jeder Karte. |
@@ -94,7 +95,7 @@ Eigene Quelle: `'gebietskarten' => ['data_url' => 'https://…/' oder '/pfad/zum
 dataset) into areas such as regional groups, districts of an association or sales territories, add a name, color, link, text, image
 and contact per area, and show them with the “Area map” block: a server-rendered, accessible SVG without any map library or third-party
 requests (strict CSP, no style attributes). Areas can also come from a data table, including shared tables across a network – assigning
-shapes by clicking writes the entries' field with the core's permissions, revisions and activity log. Areas can be reordered by drag and drop
+shapes by clicking writes the entries' field with the core's permissions, revisions and activity log. AI agents (MCP) can list maps, find municipalities and districts by name, create maps and areas and assign shapes. Areas can be reordered by drag and drop
 or keyboard; custom colors get a dark-mode value (own or derived with a 4.5:1 label contrast). Labels (since 0.3.0) can be set per area in the
 map editor: on/off, custom text (short name, line breaks), position by dragging or arrow keys, an optional leader line with its own anchor for small
 areas, font size (S/M/L or automatic by area), style (automatic light/dark by area color with contrast check, kit text, dark, light, tag) and capitals.

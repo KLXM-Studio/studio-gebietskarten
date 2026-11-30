@@ -1,5 +1,12 @@
 # Changelog – Gebietskarten (`klxm/studio-gebietskarten`)
 
+## 0.9.0 (2026-11-30)
+
+- **MCP-Werkzeuge für KI-Agenten:** `list_area_maps`, `get_area_map`, `find_area_units`, `create_area_map`, `save_area_region`,
+  `assign_area_units`, `delete_area_region`. Namen wie im Flächen-Feld („Kreis Wesel“), mehrdeutige mit Kandidaten statt Raten;
+  eine Fläche wechselt beim Zuordnen ihr Gebiet. Karten aus einer Datentabelle: Zuordnung schreibt das Feld der Einträge, auch bei
+  Entwürfen (`EntryAssign::save` mit `$drafts`).
+
 ## 0.8.0 (2026-11-22)
 
 - **Postleitzahlen offline für „In deiner Nähe“:** Eine fünfstellige Eingabe (auch „47495 Rheinberg“) findet über die mitgelieferte Tabelle

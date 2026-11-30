@@ -153,6 +153,14 @@ $svg = Render::svg(Repo::map(3));                                               
     <li><b>Weitere Grundlagen</b> (Welt, andere Länder) kommen in <code>Bases::all()</code> dazu – mit eigener Quelle, Lizenz und eigenem Vermerk.</li>
   </ul>
 
+  <h3 id="gebietskarten-mcp">MCP-Werkzeuge (<code>Mcp</code>, seit 0.9.0)</h3>
+  <p>Über <code>Extension::mcpTool</code>: <code>list_area_maps</code>, <code>get_area_map</code>, <code>find_area_units</code> (Namen genau
+    auflösen – mehrdeutige mit Kandidaten samt Kreis – oder Teilwortsuche), <code>create_area_map</code>, <code>save_area_region</code>
+    (eigene Karten), <code>assign_area_units</code> (<code>mode</code> add | set | remove; Flächen wechseln das Gebiet) und
+    <code>delete_area_region</code>. Eigene Karten schreiben über <code>Repo::saveRegion</code>/<code>saveAssignment</code>, Karten aus
+    einer Tabelle über <code>EntryAssign::save($map, $byEntry, $drafts)</code> – Rechte, Versionen und Protokoll des Cores, auch für
+    Entwürfe, die (noch) kein Gebiet sind. Recht <code>gebietskarten.edit</code>; der Kern führt die Werkzeuge im Namen des Token-Kontos aus.</p>
+
   <h3 id="gebietskarten-bindung">Datentabellen und Netzwerk</h3>
   <p>Karten mit Quelle <code>table</code> bilden je veröffentlichtem Eintrag ein Gebiet (<code>Bound::regionsOf()</code>). Bindung
     (<code>binding</code>, JSON): <code>table</code>, <code>units</code> (Pflicht), <code>name</code>, <code>color</code>, <code>color_dark</code>, <code>link</code>, <code>text</code>,

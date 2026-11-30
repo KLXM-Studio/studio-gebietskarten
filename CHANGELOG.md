@@ -1,5 +1,12 @@
 # Changelog – Gebietskarten (`klxm/studio-gebietskarten`)
 
+## 0.11.0 (2026-11-30)
+
+- **Grundkarte und Linien in eigener Farbe:** Reiter „Aussehen und Namen“ – Farbe der Flächen ohne Gebiet, des Rands und der Grenzen
+  innerhalb: automatisch (wie bisher), eine Farbe des Kits oder eine eigene Farbe (hell und im Dunkeln). Gilt auch für Vorschau,
+  Export als Grafik und MCP (`set_area_look`: `rest_color`, `edge_color`, `inner_color`). Bestehende Karten unverändert.
+- Editor: kein waagerechtes Scrollen mehr auf schmalen Bildschirmen (Safari). Fehlende englische Texte ergänzt.
+
 ## 0.10.1 (2026-11-30)
 
 - **MCP angeglichen:** neue Werkzeuge `set_area_colors` (Farben der Gebiete, einzelner Flächen, automatische Palette) und `set_area_look`

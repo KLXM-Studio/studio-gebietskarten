@@ -132,6 +132,61 @@ final class Colors
         return self::hex($c);
     }
 
+    // ---------------------------------------------------------------- Grundkarte und Linien (seit 0.11.0)
+
+    /** Kitfarben für Flächen ohne Gebiet und Linien als CSS (wie .gk-c-… in assets/css/gebietskarten.css) */
+    public const BASE = [
+        'bg' => 'var(--kit-bg,Canvas)', 'surface' => 'var(--kit-surface,#e6eaee)', 'line' => 'var(--kit-line,#c5ccd3)',
+        'muted' => 'color-mix(in oklab,var(--kit-muted,#6b7280) 45%,var(--kit-bg,Canvas))', 'ink' => 'var(--kit-ink,CanvasText)',
+        'accent-soft' => 'color-mix(in oklab,var(--kit-accent,#2f6f8f) 45%,var(--kit-bg,Canvas))', 'accent' => 'var(--kit-accent,#2f6f8f)',
+        'accent-deep' => 'color-mix(in oklab,var(--kit-accent,#2f6f8f) 70%,var(--kit-ink,CanvasText))'];
+
+    /** Teile der Grundkarte: Option → [Kürzel der Klasse, CSS-Variable] */
+    public const BASE_PARTS = ['rest' => ['r', '--gk-rest'], 'edge' => ['e', '--gk-edge'], 'lines' => ['l', '--gk-line']];
+
+    /** @return array<string, string> Schlüssel → Beschriftung */
+    public static function baseTokens(): array
+    {
+        $t = self::tokens();
+        return ['bg' => __('Hintergrund (Design)'), 'surface' => $t['surface'], 'line' => __('Linie (Design)'), 'muted' => $t['muted'], 'ink' => __('Schrift (Design)'),
+            'accent-soft' => $t['accent-soft'], 'accent' => $t['accent'], 'accent-deep' => $t['accent-deep']];
+    }
+
+    /** Gültiger Wert: Kitfarbe, #rrggbb oder '' (automatisch) */
+    public static function cleanBase(string $c): string
+    {
+        $c = strtolower(trim($c));
+        return isset(self::BASE[$c]) ? $c : self::hex($c);
+    }
+
+    /** Fester Wert (Verwaltung, Export als Grafik); '' = automatisch → $auto */
+    public static function baseHex(string $c, array $kit, string $auto = ''): string
+    {
+        return match (true) {
+            $c === '' => $auto,
+            $c[0] === '#' => $c,
+            in_array($c, ['bg', 'line', 'ink'], true) => self::hex((string) ($kit[$c] ?? '')) ?: $auto,
+            default => self::approx($c, $kit),
+        };
+    }
+
+    /**
+     * Gewählte Farben der Grundkarte einer Karte. @return list<array{class: string, var: string, light: string, dark: ?string}>
+     * light: Kitfarbe als CSS-Ausdruck (folgt hell/dunkel von selbst) oder #rrggbb, dark nur bei eigener Farbe
+     */
+    public static function basePaint(array $options): array
+    {
+        $out = [];
+        foreach (self::BASE_PARTS as $part => [$short, $var]) {
+            $c = self::cleanBase((string) ($options[$part . '_c'] ?? ''));
+            if ($c === '') continue;
+            if ($c[0] !== '#') { $out[] = ['class' => "gk-$short-$c", 'var' => $var, 'light' => self::BASE[$c], 'dark' => null]; continue; }
+            $d = self::hex((string) ($options[$part . '_d'] ?? '')) ?: self::dark($c, Preview::kit(true));
+            $out[] = ['class' => "gk-$short-" . substr($c, 1) . '-' . substr($d, 1), 'var' => $var, 'light' => $c, 'dark' => $d];
+        }
+        return $out;
+    }
+
     /** #rgb/#rrggbb → #rrggbb (klein), sonst '' */
     public static function hex(string $c): string
     {
@@ -304,15 +359,20 @@ final class Colors
      * @param array{media: string, scope: string, extra: list<string>}|null $rule
      * @param array<string, string> $palette  Palettenfarbe (p1 …) → Dunkel-Wert
      */
-    public static function sheetCss(array $pairs, ?array $rule, array $palette = [], bool $labelTones = false, bool $shadows = false): string
+    public static function sheetCss(array $pairs, ?array $rule, array $palette = [], bool $labelTones = false, bool $shadows = false, array $base = []): string
     {
-        if ((!$pairs && !$palette && !$labelTones && !$shadows) || !$rule) return '';
-        $body = static function (string $pre) use ($pairs, $palette, $labelTones, $shadows): string {
+        // Grundkarte und Linien (seit 0.11.0): hell ohne Dunkel-Regel, eigene Farben zusätzlich im Dunkeln
+        $head = '';
+        foreach ($base as $b) $head .= '.gk.' . $b['class'] . '{' . $b['var'] . ':' . $b['light'] . "}\n";
+        $base = array_filter($base, fn($b) => $b['dark'] !== null);
+        if ((!$pairs && !$palette && !$labelTones && !$shadows && !$base) || !$rule) return $head;
+        $body = static function (string $pre) use ($pairs, $palette, $labelTones, $shadows, $base): string {
             $out = [];
             foreach ($pairs as [$l, $d]) {
                 $c = '.' . self::pairClass($l, $d);
                 $out[] = $pre . ' ' . $c . ' path,' . $pre . ' ' . $c . ' rect{fill:' . $d . '}';
             }
+            foreach ($base as $b) $out[] = $pre . ' .gk.' . $b['class'] . '{' . $b['var'] . ':' . $b['dark'] . '}';
             foreach ($palette as $k => $d) $out[] = $pre . ' .gk-c-' . $k . '{--gk-c:' . $d . '}';
             // Beschriftung „automatisch hell/dunkel“: im Dunkeln anderer Ton als hell (Labels::tone mit den Dunkel-Farben)
             if ($labelTones) {
@@ -323,7 +383,7 @@ final class Colors
             if ($shadows) $out[] = $pre . ' .gk{' . self::DARK_SHADOWS . '}';
             return implode("\n", $out);
         };
-        $css = $rule['media'] !== '' ? '@media ' . $rule['media'] . "{\n" . $body($rule['scope']) . "\n}\n" : $body($rule['scope']) . "\n";
+        $css = $head . ($rule['media'] !== '' ? '@media ' . $rule['media'] . "{\n" . $body($rule['scope']) . "\n}\n" : $body($rule['scope']) . "\n");
         foreach ($rule['extra'] as $sel) $css .= $body($sel) . "\n";
         return $css;
     }
@@ -334,9 +394,10 @@ final class Colors
      * @param list<array{0: string, 1: string}> $pairs [hell, dunkel]
      * @param array<string, string> $palette  Palettenfarbe → Dunkel-Wert
      * @param bool $labelTones  Regeln für Beschriftungen mit anderem Ton im Dunkeln (Labels::needsDarkTones)
+     * @param list<array> $base  Grundkarte und Linien (basePaint())
      * @param bool $shadows  kräftigere Schatten im Dunkeln (Schatten der Karte, der Pills, Hover „animiert“)
      */
-    public static function sheet(array $pairs, array $palette = [], bool $labelTones = false, bool $shadows = false): string
+    public static function sheet(array $pairs, array $palette = [], bool $labelTones = false, bool $shadows = false, array $base = []): string
     {
         $clean = [];
         foreach ($pairs as [$l, $d]) {
@@ -348,11 +409,11 @@ final class Colors
             $d = self::hex((string) $d);
             if (isset(self::PALETTE[$k]) && $d !== '') $pal[(string) $k] = $d;
         }
-        if (!$clean && !$pal && !$labelTones && !$shadows) return '';
+        if (!$clean && !$pal && !$labelTones && !$shadows && !$base) return '';
         ksort($clean);
         ksort($pal, SORT_NATURAL);
         $pairs = array_values($clean);
-        $css = self::sheetCss($pairs, self::darkRule(), $pal, $labelTones, $shadows);
+        $css = self::sheetCss($pairs, self::darkRule(), $pal, $labelTones, $shadows, $base);
         if ($css === '') return '';
         $name = 'farben-' . substr(sha1($css), 0, 12) . '.css';
         $dir = site()->mediaDir('gebietskarten');

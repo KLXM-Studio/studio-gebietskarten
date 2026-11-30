@@ -373,8 +373,15 @@ final class Render
         $ew = (int) ($look['edge'] ?? 7);
         $lw = (int) ($look['lines_w'] ?? 3);
         $fx .= ($ew !== 7 ? ' gk-ew-' . $ew : '') . ($lw !== 3 ? ' gk-lw-' . $lw : '') . ($namesHover ? ' gk--labhover' : '');
-        return (($o['assets'] ?? true) ? self::assets($action === 'info' || $lift || $namesHover) . Colors::sheet($pairs, $palDark, $darkTones, $shadow || $pillShadow || $lift) : '')
-            . '<figure class="gk gk--' . e($map['level']) . ($active ? ' gk--focus' : '') . ($preview ? ' gk--preview' : '') . ($pole ? ' gk--lab2' : '') . ($labelEdit ? ' gk--labedit' : '') . $fx . '" id="' . $id . '" data-gk-action="' . e($action) . '">'
+        // Grundkarte und Linien (seit 0.11.0): Klassen + erzeugte Datei; Vorschau der Verwaltung: Variablen (dort sind Inline-Stile erlaubt)
+        $base = Colors::basePaint($look);
+        $bst = '';
+        foreach ($base as $bp) {
+            $fx .= ' ' . $bp['class'];
+            if ($preview) $bst .= $bp['var'] . ':' . $bp['light'] . ';' . ($bp['dark'] !== null ? $bp['var'] . '-d:' . $bp['dark'] . ';' : '');
+        }
+        return (($o['assets'] ?? true) ? self::assets($action === 'info' || $lift || $namesHover) . Colors::sheet($pairs, $palDark, $darkTones, $shadow || $pillShadow || $lift, $base) : '')
+            . '<figure class="gk gk--' . e($map['level']) . ($active ? ' gk--focus' : '') . ($preview ? ' gk--preview' : '') . ($pole ? ' gk--lab2' : '') . ($labelEdit ? ' gk--labedit' : '') . $fx . '"' . ($bst !== '' ? ' style="' . e($bst) . '"' : '') . ' id="' . $id . '" data-gk-action="' . e($action) . '">'
             . $empty . $help . '<div class="gk-map">' . $svg . $pop . '</div>'
             . '<figcaption class="gk-cap">' . $cap . '</figcaption></figure>';
     }
@@ -504,15 +511,18 @@ final class Render
         $x = fn(string $s): string => htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $geo['w'] . ' ' . $h . '" width="' . $geo['w'] . '" height="' . $h . '">'
             . '<title>' . $x((string) $map['title']) . '</title><desc>' . $x(self::sourceText($map)) . '</desc>';
-        if ($geo['rest'] !== '') $s .= '<path id="rest" d="' . $geo['rest'] . '" fill="' . $kit['surface'] . '" stroke="' . $kit['bg'] . '" stroke-width="1" fill-rule="evenodd"/>';
+        $mo = (array) $map['options'];
+        $edgeC = Colors::baseHex((string) ($mo['edge_c'] ?? ''), $kit, $kit['bg']);
+        $lineC = Colors::baseHex((string) ($mo['lines_c'] ?? ''), $kit, $edgeC);
+        if ($geo['rest'] !== '') $s .= '<path id="rest" d="' . $geo['rest'] . '" fill="' . Colors::baseHex((string) ($mo['rest_c'] ?? ''), $kit, $kit['surface']) . '" stroke="' . $edgeC . '" stroke-width="1" fill-rule="evenodd"/>';
         $s .= '<g id="gebiete">';
         foreach ($regions as $r) {
             if (($geo['regions'][$r['key']] ?? '') === '') continue;
             $fill = Colors::approx($effs[(string) $r['key']], $kit);
-            $s .= '<path id="' . $x($r['key']) . '" d="' . $geo['regions'][$r['key']] . '" fill="' . $fill . '" stroke="' . $kit['bg'] . '" stroke-width="' . ($r['key'] === $active ? 3 : 1.5) . '" fill-rule="evenodd"><title>' . $x((string) $r['name']) . '</title></path>';
+            $s .= '<path id="' . $x($r['key']) . '" d="' . $geo['regions'][$r['key']] . '" fill="' . $fill . '" stroke="' . $edgeC . '" stroke-width="' . ($r['key'] === $active ? 3 : 1.5) . '" fill-rule="evenodd"><title>' . $x((string) $r['name']) . '</title></path>';
         }
         $s .= '</g>';
-        if ($map['options']['lines'] && $geo['lines'] !== '') $s .= '<path id="grenzen" d="' . $geo['lines'] . '" fill="none" stroke="' . $kit['bg'] . '" stroke-opacity="0.6" stroke-width="0.6"/>';
+        if ($map['options']['lines'] && $geo['lines'] !== '') $s .= '<path id="grenzen" d="' . $geo['lines'] . '" fill="none" stroke="' . $lineC . '" stroke-opacity="0.6" stroke-width="0.6"/>';
         // Namen: Lage, Text, Größe und Ton wie auf der Website (Labels), feste Farben
         $s .= Labels::export(Labels::layout($map, $regions, $geo, $effs), $kit);
         // Quellenvermerk: derselbe Wortlaut wie unter der Karte (Links als Adresse – der Grafik-Editor und <img> kennen keine Links),

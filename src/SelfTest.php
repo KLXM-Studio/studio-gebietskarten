@@ -679,8 +679,16 @@ final class SelfTest
         self::t($o['hover'] === 'none' && $o['shadow'] === true && $o['pill_shadow'] === false && $o['palette'] === 'accent' && $o['label_style'] === 'pill-dark'
             && $o['label_mode'] === 'pole' && $o['fit'] === 'regions' && $o['rest'] === false && $o['lines'] === false
             && Repo::look(Repo::OPTIONS, ['fit' => 'evil'])['fit'] === 'scope'
+            && Repo::look(Repo::OPTIONS, ['rest_c' => 'ACCENT', 'rest_d' => 'accent', 'edge_c' => '#ABC', 'lines_c' => 'url(x)'])['rest_c'] === 'accent'
             && Repo::look(Repo::OPTIONS, ['edge' => 99])['edge'] === 30 && Repo::look(Repo::OPTIONS, ['names' => 'evil'])['names'] === 'always'
             && Repo::look(Repo::OPTIONS, ['namesmode' => 'hover'])['names'] === 'hover' && Repo::look(Repo::OPTIONS, ['namesmode' => 'none'])['labels'] === false, 'Darstellung bereinigt (unbekannte Werte → Standard, nur Optionen der Darstellung, Ausschnitt seit 0.10.0)');
+        // Grundkarte und Linien (seit 0.11.0)
+        $bo = Repo::look(Repo::OPTIONS, ['rest_c' => 'accent', 'rest_d' => 'accent', 'edge_c' => '#ABC', 'edge_d' => '#112233', 'lines_c' => 'url(x)']);
+        self::t($bo['rest_d'] === '' && $bo['edge_c'] === '#aabbcc' && $bo['lines_c'] === '', 'Grundkarte: Farben bereinigt');
+        $bc = Colors::sheetCss([], ['media' => '', 'scope' => 'html.dark', 'extra' => []], [], false, false, Colors::basePaint($bo));
+        self::t(str_contains($bc, '.gk.gk-r-accent{--gk-rest:var(--kit-accent,#2f6f8f)}') && str_contains($bc, '.gk.gk-e-aabbcc-112233{--gk-edge:#aabbcc}')
+            && str_contains($bc, 'html.dark .gk.gk-e-aabbcc-112233{--gk-edge:#112233}') && Colors::basePaint(Repo::OPTIONS) === [], 'Grundkarte: Datei mit Kitfarbe, eigener Farbe und Dunkel-Wert; Standard ohne Regeln');
+        self::t(Colors::sheetCss([], null, [], false, false, Colors::basePaint($bo)) !== '' && Colors::baseHex('ink', ['ink' => '#010203'], '#fff') === '#010203' && Colors::baseHex('', [], '#ffffff') === '#ffffff', 'Grundkarte: auch ohne Dunkel-Regel des Kits, fester Wert für den Export');
         $css = (string) file_get_contents(Gebietskarten::dir() . '/assets/css/gebietskarten.css');
         $adm = (string) file_get_contents(Gebietskarten::dir() . '/assets/css/gebietskarten-admin.css');
         $ids = [];

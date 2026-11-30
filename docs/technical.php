@@ -38,6 +38,9 @@ $svg = Render::svg(Repo::map(3));                                               
     <li>Keine <code>style</code>-Attribute: Farben als Klassen <code>gk-c-accent|accent-soft|accent-deep|surface|muted|p1…p12</code> (Variable <code>--gk-c</code>),
       eigene Farben hell als SVG-Darstellungsattribut <code>fill</code> plus Klasse <code>gk-c-own gk-x-{hell}-{dunkel}</code>. Alle Farben aus dem Kit-Vertrag (<code>--kit-*</code>) mit Rückfall; eigene
       Variablen <code>--gk-bg, --gk-ink, --gk-muted, --gk-edge, --gk-rest, --gk-focus, --gk-dim</code> – Kits steuern über sie nach.</li>
+    <li>Grundkarte und Linien (seit 0.11.0): Optionen <code>rest_c</code>, <code>edge_c</code>, <code>lines_c</code> (leer = automatisch, Kitfarbe aus
+      <code>Colors::BASE</code> oder #rrggbb) und <code>…_d</code> (im Dunkeln). Gewählte Werte setzt die erzeugte Datei <code>farben-….css</code> an
+      <code>.gk</code> (<code>--gk-rest</code>, <code>--gk-edge</code>, <code>--gk-line</code>).</li>
     <li><b>Automatische Farben</b> (seit 0.2.1): <code>Colors::assign($regions, $geo['neighbors'])</code> – Palette <code>Colors::AUTO</code> ohne Grau
       (<code>p8</code> nur von Hand), Nachbarn aus gemeinsamen Bögen der Topologie (<code>Render::neighbors()</code>, im Zwischenspeicher der Geometrie)
       bekommen verschiedene Farben (gierige Graphfärbung: Position, dann seltenste freie Farbe); ohne Konflikt gilt weiter Position 1 → <code>p1</code>.

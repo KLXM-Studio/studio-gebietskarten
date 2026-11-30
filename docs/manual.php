@@ -62,7 +62,8 @@
     („Würde öffnen: …“), nicht geöffnet.</p>
   <p><b>Namen</b> (Reiter Aussehen und Namen): <i>Immer</i>, <i>Beim Überfahren</i> (nur solange die Maus auf dem Gebiet liegt oder es per
     Tastatur angesteuert ist; auf Touch-Geräten immer) oder <i>Nie</i>. <b>Linien:</b> Rand der Gebiete und Grenzen innerhalb – Stärke per
-    Schieberegler oder als Zahl in Pixeln.</p>
+    Schieberegler oder als Zahl in Pixeln. <b>Farbe</b> der Flächen ohne Gebiet, des Rands und der Grenzen innerhalb: <i>Auto</i> (aus dem Kit),
+    eine Farbe des Kits oder mit der Pipette eine eigene Farbe – hell und im Dunkeln.</p>
   <p>Auf dem Tablet und dem Telefon steht die Liste der Gebiete über der Karte, die Flächenliste darunter.</p>
   <p><b>Reihenfolge der Gebiete:</b> Ziehen Sie ein Gebiet in der Liste rechts am Griff an eine andere Stelle, nutzen Sie die Pfeil-Knöpfe
     oder – mit dem Fokus auf dem Namen – <kbd>Alt</kbd>+<kbd>↑</kbd> bzw. <kbd>Alt</kbd>+<kbd>↓</kbd>. Die Reihenfolge wird sofort gespeichert und gilt für die

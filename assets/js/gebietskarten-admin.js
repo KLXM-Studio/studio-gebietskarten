@@ -1206,10 +1206,31 @@
       });
     });
     const linesSwitch = lookPanel?.querySelector('[data-gk-look-f="lines"]');
-    const linesW = lookPanel?.querySelector('[data-gk-lines-w]');
-    const syncLines = () => { if (linesW && linesSwitch) linesW.hidden = !linesSwitch.checked; };
+    const linesW = [...(lookPanel?.querySelectorAll('[data-gk-lines-w]') || [])];
+    const syncLines = () => { if (linesSwitch) linesW.forEach(x => { x.hidden = !linesSwitch.checked; }); };
     linesSwitch?.addEventListener('change', syncLines);
     syncLines();
+    // Farbe der Flächen ohne Gebiet nur, wenn solche Flächen gezeigt werden
+    const restC = lookPanel?.querySelector('[data-gk-rest-c]');
+    const syncRest = () => { if (restC) restC.hidden = lookPanel.querySelector('[data-gk-look-f="restmode"]:checked')?.value === 'none'; };
+    lookPanel?.addEventListener('change', e => { if (e.target.matches('[data-gk-look-f="restmode"]')) syncRest(); });
+    syncRest();
+    // Grundkarte und Linien: Auswahl (Auto, Kitfarbe, eigene Farbe) → versteckte Felder {teil}_c und {teil}_d
+    lookPanel?.querySelectorAll('[data-gk-bc]').forEach(bc => {
+      const [hc, hd] = bc.querySelectorAll('input[type=hidden]');
+      const own = bc.querySelector('[data-gk-bc-own]'), c = bc.querySelector('[data-gk-bc-c]'), dk = bc.querySelector('[data-gk-bc-d]'), auto = bc.querySelector('[data-gk-bc-auto]');
+      const sync = () => {
+        const v = bc.querySelector('input[type=radio]:checked')?.value || '';
+        own.hidden = v !== 'own';
+        dk.disabled = auto.checked;
+        hc.value = v === 'own' ? c.value : v;
+        hd.value = v === 'own' && !auto.checked ? dk.value : '';
+        mark();
+        draft(120);
+      };
+      bc.addEventListener('input', sync);
+      bc.addEventListener('change', sync);
+    });
     lookPanel?.addEventListener('change', e => {
       if (!e.target.closest('[data-gk-look-f]')) return;
       mark();

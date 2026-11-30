@@ -40,14 +40,28 @@ final class Repo
         'hover' => 'none',        // Hover/Fokus: none | subtle (übrige Gebiete abdunkeln) | lift (Gebiet hebt sich animiert hervor)
         'shadow' => false,        // Schatten unter der Karte
         'pill_shadow' => false,   // Schatten unter Pill-Beschriftungen
+        // seit 0.11.0 – Grundkarte und Linien: '' = automatisch (wie bisher) | Kitfarbe (Colors::baseTokens) | #rrggbb; …_d = eigene Farbe im Dunkeln ('' = automatisch)
+        'rest_c' => '', 'rest_d' => '',     // Flächen ohne Gebiet
+        'edge_c' => '', 'edge_d' => '',     // Rand der Gebiete (und der Flächen ohne Gebiet)
+        'lines_c' => '', 'lines_d' => '',   // Grenzen innerhalb der Gebiete ('' = wie der Rand)
         'palette' => 'default',   // automatische Farben: default (Palette Okabe-Ito) | accent (Töne der Akzentfarbe)
     ];
 
     /** Optionen des Abschnitts „Darstellung“ (eigene Route, Vorschau als Entwurf) – das Formular „Einstellungen“ lässt sie unverändert */
-    public const LOOK = ['hover', 'shadow', 'pill_shadow', 'palette', 'label_size', 'label_style', 'label_caps', 'fit', 'rest', 'gaps', 'labels', 'names', 'edge', 'lines_w', 'lines', 'list'];   // seit 0.10.0: Ausschnitt, Flächen ohne Gebiet, Namen – mit Live-Vorschau
+    public const LOOK = ['hover', 'shadow', 'pill_shadow', 'palette', 'label_size', 'label_style', 'label_caps', 'fit', 'rest', 'gaps', 'labels', 'names', 'edge', 'lines_w', 'lines', 'list',
+        'rest_c', 'rest_d', 'edge_c', 'edge_d', 'lines_c', 'lines_d'];   // seit 0.10.0: Ausschnitt, Flächen ohne Gebiet, Namen – mit Live-Vorschau
 
     /** Bestandskarten (vor 0.3.0, ohne label_mode): Beschriftung wie bisher – gleiche Lage, Größe M, Schrift des Kits */
     public const LEGACY = ['label_mode' => 'legacy', 'label_size' => 'm', 'label_style' => 'kit', 'label_caps' => false];
+
+    /** Farb-Optionen (Grundkarte und Linien) */
+    public const COLORS = ['rest_c', 'rest_d', 'edge_c', 'edge_d', 'lines_c', 'lines_d'];
+
+    private static function color(string $k, mixed $v): string
+    {
+        $v = is_scalar($v) ? (string) $v : '';
+        return str_ends_with($k, '_d') ? Colors::hex($v) : Colors::cleanBase($v);
+    }
 
     /** Erlaubte Werte der Auswahl-Optionen */
     public const ENUMS = ['fit' => ['scope', 'regions'], 'label_mode' => ['pole', 'legacy'], 'label_size' => Labels::SIZE_KEYS, 'label_style' => Labels::STYLES,
@@ -105,6 +119,7 @@ final class Repo
         $opt = array_replace(self::OPTIONS, array_key_exists('label_mode', $stored) ? [] : self::LEGACY, array_intersect_key($stored, self::OPTIONS));
         foreach (self::ENUMS as $k => $allowed) if (!in_array($opt[$k], $allowed, true)) $opt[$k] = self::OPTIONS[$k];
         foreach (self::OPTIONS as $k => $def) if (is_bool($def)) $opt[$k] = (bool) $opt[$k];
+        foreach (self::COLORS as $k) $opt[$k] = self::color($k, $opt[$k]);
         foreach (self::OPTIONS as $k => $def) if (is_int($def)) $opt[$k] = max(0, min(30, (int) $opt[$k]));
         $m['options'] = $opt;
         $m['binding'] = (array) (json_decode((string) ($m['binding'] ?? ''), true) ?: []);
@@ -146,6 +161,7 @@ final class Repo
         $opt = [];
         foreach (self::OPTIONS as $k => $def) {
             $v = $in['options'][$k] ?? $def;
+            if (in_array($k, self::COLORS, true)) { $opt[$k] = self::color($k, $v); continue; }
             $opt[$k] = is_bool($def) ? filter_var($v, FILTER_VALIDATE_BOOL) : (is_int($def) ? max(0, min(30, (int) $v)) : (in_array($v, self::ENUMS[$k] ?? [], true) ? $v : $def));
         }
         $row = [
@@ -327,6 +343,7 @@ final class Repo
             if (!array_key_exists($k, $in)) continue;
             $def = self::OPTIONS[$k];
             $v = $in[$k];
+            if (in_array($k, self::COLORS, true)) { $options[$k] = self::color($k, $v); continue; }
             $options[$k] = is_bool($def) ? filter_var($v, FILTER_VALIDATE_BOOL)
                 : (is_int($def) ? max(0, min(30, (int) round((float) $v))) : (in_array($v, self::ENUMS[$k] ?? [], true) ? $v : $def));
         }

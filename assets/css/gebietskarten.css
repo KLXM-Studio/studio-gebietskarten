@@ -38,7 +38,7 @@ a.gk-area:focus-visible { outline: 3px solid var(--gk-focus); outline-offset: 3p
 a.gk-area:focus-visible path { stroke: var(--gk-focus); stroke-width: 4; stroke-dasharray: 8 4; }
 .gk-area.is-active path { stroke: var(--gk-ink); stroke-width: 2.5; }
 .gk--focus .gk-area:not(.is-active):not(:hover):not(:focus-visible) path { fill-opacity: var(--gk-dim); }
-.gk-lines { fill: none; stroke: var(--gk-edge); stroke-width: var(--gk-lw, .6); stroke-opacity: .75; pointer-events: none; }
+.gk-lines { fill: none; stroke: var(--gk-line, var(--gk-edge)); stroke-width: var(--gk-lw, .6); stroke-opacity: .75; pointer-events: none; }
 .gk-labels text {
   font: 700 18px/1 var(--kit-font, system-ui, sans-serif); fill: var(--gk-ink); stroke: var(--gk-bg); stroke-width: 4px;
   stroke-linejoin: round; paint-order: stroke; text-anchor: middle; dominant-baseline: central; pointer-events: none;

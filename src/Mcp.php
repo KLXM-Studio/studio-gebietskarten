@@ -70,9 +70,11 @@ final class Mcp
                 'examples' => ['Färbe das Gebiet Ruhrgebiet in #c0392b und hebe Münster gelb hervor.'],
                 'run' => fn(array $a): array => self::setColors((int) $a['map'], (array) ($a['regions'] ?? []), (array) ($a['units'] ?? []), isset($a['palette']) ? (string) $a['palette'] : null)],
             ['name' => 'set_area_look', 'title' => 'Aussehen einer Gebietskarte', 'group' => 'data', 'perm' => G::PERM, 'write' => true,
-                'description' => 'Aussehen setzen (Reiter „Aussehen und Namen“), nur angegebene Werte ändern sich: fit (scope = ganze Karte | regions = nur die Gebiete), rest (all = alle Flächen ohne Gebiet grau | gaps = nur umschlossene Lücken | none), names (always | hover = nur beim Überfahren | none), edge_px (Rand der Gebiete 0–6, Schritt 0,2), inner_lines (bool), inner_px (Grenzen innerhalb 0–6), hover (none | subtle | lift), shadow (bool), list (Liste unter der Karte, bool), label_size (auto|s|m|l), label_style (auto|kit|dark|light|tag|pill-light|pill-dark), label_caps (bool).',
+                'description' => 'Aussehen setzen (Reiter „Aussehen und Namen“), nur angegebene Werte ändern sich: fit (scope = ganze Karte | regions = nur die Gebiete), rest (all = alle Flächen ohne Gebiet grau | gaps = nur umschlossene Lücken | none), names (always | hover = nur beim Überfahren | none), edge_px (Rand der Gebiete 0–6, Schritt 0,2), inner_lines (bool), inner_px (Grenzen innerhalb 0–6), rest_color/edge_color/inner_color (Farbe der Flächen ohne Gebiet, des Rands, der Grenzen innerhalb: auto | bg | surface | line | muted | ink | accent-soft | accent | accent-deep | #RRGGBB; …_dark: #RRGGBB im Dunkeln oder auto), hover (none | subtle | lift), shadow (bool), list (Liste unter der Karte, bool), label_size (auto|s|m|l), label_style (auto|kit|dark|light|tag|pill-light|pill-dark), label_caps (bool).',
                 'input' => ['map' => $int('ID der Karte'), 'fit' => $str('scope | regions'), 'rest' => $str('all | gaps | none'), 'names' => $str('always | hover | none'),
                     'edge_px' => ['type' => 'number'], 'inner_lines' => ['type' => 'boolean'], 'inner_px' => ['type' => 'number'], 'hover' => $str('none | subtle | lift'),
+                    'rest_color' => $str('Farbe der Flächen ohne Gebiet'), 'rest_color_dark' => $str('im Dunkeln'), 'edge_color' => $str('Farbe des Rands'), 'edge_color_dark' => $str('im Dunkeln'),
+                    'inner_color' => $str('Farbe der Grenzen innerhalb'), 'inner_color_dark' => $str('im Dunkeln'),
                     'shadow' => ['type' => 'boolean'], 'list' => ['type' => 'boolean'], 'label_size' => $str('auto | s | m | l'), 'label_style' => $str('Stil der Namen'), 'label_caps' => ['type' => 'boolean']],
                 'required' => ['map'],
                 'examples' => ['Schneide die Karte auf die Gebiete zu, zeig die Namen nur beim Überfahren und mach den Rand 2 px stark.'],
@@ -336,7 +338,8 @@ final class Mcp
         return ['fit' => $o['fit'], 'rest' => $o['rest'] ? 'all' : (!empty($o['gaps']) ? 'gaps' : 'none'), 'names' => !$o['labels'] ? 'none' : ($o['names'] ?? 'always'),
             'edge_px' => round((int) $o['edge'] * 0.2, 1), 'inner_lines' => (bool) $o['lines'], 'inner_px' => round((int) $o['lines_w'] * 0.2, 1), 'hover' => $o['hover'],
             'shadow' => (bool) $o['shadow'], 'list' => (bool) $o['list'], 'label_size' => $o['label_size'], 'label_style' => $o['label_style'], 'label_caps' => (bool) $o['label_caps'],
-            'palette' => $o['palette']];
+            'palette' => $o['palette'], 'rest_color' => $o['rest_c'] ?: 'auto', 'rest_color_dark' => $o['rest_d'] ?: null, 'edge_color' => $o['edge_c'] ?: 'auto', 'edge_color_dark' => $o['edge_d'] ?: null,
+            'inner_color' => $o['lines_c'] ?: 'auto', 'inner_color_dark' => $o['lines_d'] ?: null];
     }
 
     private static function setLook(int $id, array $a): array
@@ -351,7 +354,19 @@ final class Mcp
         foreach (['inner_lines' => 'lines', 'shadow' => 'shadow', 'list' => 'list', 'label_caps' => 'label_caps', 'hover' => 'hover', 'label_size' => 'label_size', 'label_style' => 'label_style'] as $k => $opt) {
             if (array_key_exists($k, $a)) $in[$opt] = $a[$k];
         }
-        if (!$in) throw new ApiError(422, 'Keine Angabe zum Aussehen (fit, rest, names, edge_px, inner_lines, inner_px, hover, shadow, list, label_size, label_style, label_caps).');
+        // Grundkarte und Linien: auto, Kitfarbe oder #RRGGBB
+        foreach (['rest' => 'rest', 'edge' => 'edge', 'inner' => 'lines'] as $k => $part) {
+            foreach (['_color' => '_c', '_color_dark' => '_d'] as $from => $to) {
+                if (!array_key_exists($k . $from, $a)) continue;
+                $v = strtolower(trim((string) $a[$k . $from]));
+                if ($v === 'auto') $v = '';
+                if ($v !== '' && ($to === '_d' ? Colors::hex($v) : Colors::cleanBase($v)) === '') throw new ApiError(422, "Unbekannte Farbe „{$v}“ für $k$from (auto, " . implode(', ', array_keys(Colors::BASE)) . ' oder #RRGGBB; im Dunkeln nur auto oder #RRGGBB).');
+                $in[$part . $to] = $v;
+                // neue Farbe ohne Dunkel-Angabe: Dunkel-Wert wieder automatisch
+                if ($to === '_c' && !array_key_exists($k . '_color_dark', $a)) $in[$part . '_d'] = '';
+            }
+        }
+        if (!$in) throw new ApiError(422, 'Keine Angabe zum Aussehen (fit, rest, names, edge_px, inner_lines, inner_px, rest_color, edge_color, inner_color, hover, shadow, list, label_size, label_style, label_caps).');
         Repo::saveLook($m['id'], $in);
         return ['ok' => true, 'look' => self::lookOf((array) Repo::map($m['id']))];
     }

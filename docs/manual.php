@@ -181,7 +181,8 @@
 
   <h3 id="gebietskarten-ki">Mit einem KI-Agenten (MCP)</h3>
   <p>Ein KI-Agent mit Zugang zur Website (Handbuch &amp; Hilfe → KI-Agenten) kann Gebietskarten lesen und pflegen: Karten und Gebiete
-    auflisten, Gemeinden und Kreise per Name finden, Karten und Gebiete anlegen und Flächen zuordnen – z. B. „Leg die Regionalgruppe
+    auflisten, Gemeinden und Kreise per Name finden, Karten und Gebiete anlegen, Flächen zuordnen, Farben setzen (Gebiete,
+    einzelne Flächen, Palette) und das Aussehen einstellen (Ausschnitt, Namen, Linien, Hover) – z. B. „Leg die Regionalgruppe
     Niederrhein an und ordne ihr die Kreise Wesel und Kleve zu.“ Bei Karten aus einer Datentabelle legt er den Eintrag an und schreibt
     die Flächen in dessen Feld (auch bei Entwürfen; auf der Karte erscheint das Gebiet, sobald der Eintrag veröffentlicht ist).
     Mehrdeutige Namen (etwa „Neustadt“) fragt er mit den Kandidaten nach. Eine Fläche gehört immer nur einem Gebiet: Wer sie einem

@@ -167,7 +167,9 @@ $svg = Render::svg(Repo::map(3));                                               
   <p>Über <code>Extension::mcpTool</code>: <code>list_area_maps</code>, <code>get_area_map</code>, <code>find_area_units</code> (Namen genau
     auflösen – mehrdeutige mit Kandidaten samt Kreis – oder Teilwortsuche), <code>create_area_map</code>, <code>save_area_region</code>
     (eigene Karten), <code>assign_area_units</code> (<code>mode</code> add | set | remove; Flächen wechseln das Gebiet) und
-    <code>delete_area_region</code>. Eigene Karten schreiben über <code>Repo::saveRegion</code>/<code>saveAssignment</code>, Karten aus
+    <code>delete_area_region</code>; seit 0.10.1 <code>set_area_colors</code> (Farben der Gebiete, einzelner Flächen, Palette – wie Reiter
+    „Farben“) und <code>set_area_look</code> (Ausschnitt, Flächen ohne Gebiet, Namen, Linien, Hover, Schatten, Liste, Stil der Namen);
+    <code>get_area_map</code> liefert Farben, eingefärbte Flächen und das Aussehen mit. Eigene Karten schreiben über <code>Repo::saveRegion</code>/<code>saveAssignment</code>, Karten aus
     einer Tabelle über <code>EntryAssign::save($map, $byEntry, $drafts)</code> – Rechte, Versionen und Protokoll des Cores, auch für
     Entwürfe, die (noch) kein Gebiet sind. Recht <code>gebietskarten.edit</code>; der Kern führt die Werkzeuge im Namen des Token-Kontos aus.</p>
 

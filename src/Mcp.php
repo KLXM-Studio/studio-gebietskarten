@@ -61,6 +61,22 @@ final class Mcp
                 'required' => ['map', 'assignments'],
                 'examples' => ['Ordne der Kreisgruppe Wesel die Gemeinden Alpen, Hamminkeln und Xanten zu.'],
                 'run' => fn(array $a): array => self::assign((int) $a['map'], (array) $a['assignments'])],
+            ['name' => 'set_area_colors', 'title' => 'Farben einer Gebietskarte', 'group' => 'data', 'perm' => G::PERM, 'write' => true,
+                'description' => 'Farben setzen (Reiter „Farben“): regions = Liste {region: Gebiets- bzw. Eintrags-ID, color: "auto" | Kit-Farbe (accent, accent-soft, accent-deep, surface, muted) | Palette p1–p12 | #RRGGBB, dark: #RRGGBB (optional, sonst automatisch)} – bei Datentabellen nur auto oder #RRGGBB (im Farbfeld des Eintrags bzw. ohne Farbfeld in der Karte); units = Liste {unit: Name oder AGS, color: #RRGGBB oder null zum Entfernen, dark} für einzelne Flächen (gehen vor der Gebietsfarbe); palette: default | accent (automatische Farben). Antwort: wirksame Farben hell/dunkel.',
+                'input' => ['map' => $int('ID der Karte'), 'regions' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true], 'description' => 'Farben der Gebiete'],
+                    'units' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true], 'description' => 'Farben einzelner Flächen'],
+                    'palette' => $str('default | accent', ['enum' => ['default', 'accent']])],
+                'required' => ['map'],
+                'examples' => ['Färbe das Gebiet Ruhrgebiet in #c0392b und hebe Münster gelb hervor.'],
+                'run' => fn(array $a): array => self::setColors((int) $a['map'], (array) ($a['regions'] ?? []), (array) ($a['units'] ?? []), isset($a['palette']) ? (string) $a['palette'] : null)],
+            ['name' => 'set_area_look', 'title' => 'Aussehen einer Gebietskarte', 'group' => 'data', 'perm' => G::PERM, 'write' => true,
+                'description' => 'Aussehen setzen (Reiter „Aussehen und Namen“), nur angegebene Werte ändern sich: fit (scope = ganze Karte | regions = nur die Gebiete), rest (all = alle Flächen ohne Gebiet grau | gaps = nur umschlossene Lücken | none), names (always | hover = nur beim Überfahren | none), edge_px (Rand der Gebiete 0–6, Schritt 0,2), inner_lines (bool), inner_px (Grenzen innerhalb 0–6), hover (none | subtle | lift), shadow (bool), list (Liste unter der Karte, bool), label_size (auto|s|m|l), label_style (auto|kit|dark|light|tag|pill-light|pill-dark), label_caps (bool).',
+                'input' => ['map' => $int('ID der Karte'), 'fit' => $str('scope | regions'), 'rest' => $str('all | gaps | none'), 'names' => $str('always | hover | none'),
+                    'edge_px' => ['type' => 'number'], 'inner_lines' => ['type' => 'boolean'], 'inner_px' => ['type' => 'number'], 'hover' => $str('none | subtle | lift'),
+                    'shadow' => ['type' => 'boolean'], 'list' => ['type' => 'boolean'], 'label_size' => $str('auto | s | m | l'), 'label_style' => $str('Stil der Namen'), 'label_caps' => ['type' => 'boolean']],
+                'required' => ['map'],
+                'examples' => ['Schneide die Karte auf die Gebiete zu, zeig die Namen nur beim Überfahren und mach den Rand 2 px stark.'],
+                'run' => fn(array $a): array => self::setLook((int) $a['map'], $a)],
             ['name' => 'delete_area_region', 'title' => 'Gebiet löschen', 'group' => 'data', 'perm' => G::PERM, 'write' => true, 'destructive' => true,
                 'description' => 'Gebiet einer eigenen Karte (Quelle own) löschen; seine Flächen sind danach nicht zugeordnet.',
                 'input' => ['map' => $int('ID der Karte'), 'region' => $int('ID des Gebiets')], 'required' => ['map', 'region'],
@@ -120,10 +136,13 @@ final class Mcp
         $regions = [];
         foreach ($s['regions'] as $r) {
             $list = array_map(fn($u) => ['ags' => $u, 'name' => (string) ($s['units'][$u]['name'] ?? $u)], $s['unitsOf'][$r['key']] ?? []);
-            $regions[] = ['id' => $r['id'], 'name' => $r['name'], 'link' => $r['link'] ?? '', 'entry' => $r['entry'] ?? null, 'units' => $list];
+            $regions[] = ['id' => $r['id'], 'name' => $r['name'], 'color' => ($r['color'] ?? '') !== '' ? $r['color'] : 'auto', 'link' => $r['link'] ?? '', 'entry' => $r['entry'] ?? null,
+                'draft' => !empty($r['draft']), 'units' => $list];
         }
         $free = array_values(array_diff(array_keys($s['units']), array_keys($s['owner'])));
-        $out = self::mapInfo($m) + ['regions' => $regions, 'units_total' => count($s['units']), 'unassigned_count' => count($free)];
+        $out = self::mapInfo($m) + ['regions' => $regions, 'units_total' => count($s['units']), 'unassigned_count' => count($free),
+            'unit_colors' => array_map(fn($u, $v) => ['ags' => (string) $u, 'name' => (string) ($s['units'][(string) $u]['name'] ?? $u), 'color' => $v['c'], 'dark' => $v['d'] ?: null], array_keys($m['paint']['u']), $m['paint']['u']),
+            'look' => self::lookOf($m)];
         if ($unassigned) $out['unassigned'] = array_map(fn($u) => ['ags' => $u, 'name' => (string) $s['units'][$u]['name']], array_slice($free, 0, 500));
         return $out;
     }
@@ -308,6 +327,91 @@ final class Mcp
                 'note' => 'Entwurf – erscheint auf der Karte, sobald der Eintrag veröffentlicht ist', 'units' => array_map(fn($u) => ['ags' => $u, 'name' => (string) ($s['units'][$u]['name'] ?? $u)], $lists[$d])];
         }
         return ['ok' => true, 'saved' => $saved, 'regions' => $changed, 'unassigned_count' => $after['unassigned_count']];
+    }
+
+    /** Aussehen in der Sprache der Werkzeuge */
+    private static function lookOf(array $m): array
+    {
+        $o = $m['options'];
+        return ['fit' => $o['fit'], 'rest' => $o['rest'] ? 'all' : (!empty($o['gaps']) ? 'gaps' : 'none'), 'names' => !$o['labels'] ? 'none' : ($o['names'] ?? 'always'),
+            'edge_px' => round((int) $o['edge'] * 0.2, 1), 'inner_lines' => (bool) $o['lines'], 'inner_px' => round((int) $o['lines_w'] * 0.2, 1), 'hover' => $o['hover'],
+            'shadow' => (bool) $o['shadow'], 'list' => (bool) $o['list'], 'label_size' => $o['label_size'], 'label_style' => $o['label_style'], 'label_caps' => (bool) $o['label_caps'],
+            'palette' => $o['palette']];
+    }
+
+    private static function setLook(int $id, array $a): array
+    {
+        $m = self::map($id);
+        $in = [];
+        if (isset($a['fit'])) $in['fit'] = (string) $a['fit'];
+        if (isset($a['rest'])) $in['restmode'] = (string) $a['rest'];
+        if (isset($a['names'])) $in['namesmode'] = (string) $a['names'];
+        if (isset($a['edge_px'])) $in['edge'] = (float) $a['edge_px'] / 0.2;
+        if (isset($a['inner_px'])) $in['lines_w'] = (float) $a['inner_px'] / 0.2;
+        foreach (['inner_lines' => 'lines', 'shadow' => 'shadow', 'list' => 'list', 'label_caps' => 'label_caps', 'hover' => 'hover', 'label_size' => 'label_size', 'label_style' => 'label_style'] as $k => $opt) {
+            if (array_key_exists($k, $a)) $in[$opt] = $a[$k];
+        }
+        if (!$in) throw new ApiError(422, 'Keine Angabe zum Aussehen (fit, rest, names, edge_px, inner_lines, inner_px, hover, shadow, list, label_size, label_style, label_caps).');
+        Repo::saveLook($m['id'], $in);
+        return ['ok' => true, 'look' => self::lookOf((array) Repo::map($m['id']))];
+    }
+
+    private static function setColors(int $id, array $regionsIn, array $unitsIn, ?string $palette): array
+    {
+        $m = self::map($id);
+        $s = self::state($m);
+        $byId = [];
+        foreach ($s['regions'] as $r) $byId[$r['id']] = $r;
+        $t = $m['source'] === 'table' ? Bound::table($m) : null;
+        $paint = $m['paint'];
+        $errors = [];
+        foreach ($regionsIn as $i => $v) {
+            $rid = (int) ($v['region'] ?? 0);
+            $reg = $byId[$rid] ?? null;
+            if (!$reg && $t && $rid > 0 && Entries::find($t, $rid)) $reg = ['id' => $rid, 'key' => 'e' . $rid];
+            if (!$reg) throw new ApiError(404, 'Farbe ' . ($i + 1) . ': Gebiet ' . $rid . ' gehört nicht zu dieser Karte.');
+            $raw = strtolower(trim((string) ($v['color'] ?? 'auto')));
+            $c = $raw === 'auto' || $raw === '' ? '' : Colors::clean($raw);
+            if ($raw !== 'auto' && $raw !== '' && $c === '') throw new ApiError(422, 'Farbe „' . $raw . '“ unbekannt: auto, accent, accent-soft, accent-deep, surface, muted, p1–p12 oder #RRGGBB.');
+            $d = str_starts_with($c, '#') ? Colors::hex((string) ($v['dark'] ?? '')) : '';
+            if (!$t) {
+                app()->db->update(Repo::REGIONS, ['color' => $c, 'color_dark' => $d, 'updated_at' => now()], 'id = ? AND map_id = ?', [$rid, $m['id']]);
+                continue;
+            }
+            if ($c !== '' && !str_starts_with($c, '#')) throw new ApiError(422, 'Bei Karten aus einer Datentabelle: color auto oder #RRGGBB.');
+            $b = $m['binding'];
+            if ($b['color'] !== '') {
+                $e = Entries::find($t, $rid);
+                if (!$e) continue;
+                if (($why = EntryAssign::reason($t, $e)) !== null) { $errors[] = Entries::title($t, $e) . ': ' . $why; continue; }
+                $in = [$b['color'] => $c, 'status' => $e['status']];
+                if (($b['color_dark'] ?? '') !== '') $in[$b['color_dark']] = $d;
+                [, $errs] = Entries::save($t, $rid, $in, __('Gebietskarte „{title}“: Farbe', ['title' => $m['title']]));
+                if ($errs) $errors[] = Entries::title($t, $e) . ': ' . implode(' ', array_map('strval', $errs));
+            } elseif ($c !== '') {
+                $paint['r']['e' . $rid] = ['c' => $c, 'd' => $d];
+            } else {
+                unset($paint['r']['e' . $rid]);
+            }
+        }
+        foreach ($unitsIn as $i => $v) {
+            $res = self::resolve([(string) ($v['unit'] ?? '')], $m, $s);
+            self::failOn($res);
+            if (!$res['ids']) throw new ApiError(422, 'Fläche ' . ($i + 1) . ': unit fehlt.');
+            $u = $res['ids'][0];
+            $c = isset($v['color']) && $v['color'] !== null ? Colors::hex((string) $v['color']) : '';
+            if (isset($v['color']) && $v['color'] !== null && $c === '') throw new ApiError(422, 'Fläche „' . ($v['unit'] ?? '') . '“: color als #RRGGBB oder null.');
+            if ($c === '') unset($paint['u'][$u]);
+            else $paint['u'][$u] = ['c' => $c, 'd' => Colors::hex((string) ($v['dark'] ?? ''))];
+        }
+        Repo::savePaint($m['id'], $paint);
+        if ($palette !== null) {
+            if (!in_array($palette, Repo::ENUMS['palette'], true)) throw new ApiError(422, 'palette: default oder accent.');
+            Repo::saveLook($m['id'], ['palette' => $palette]);
+        }
+        if ($errors) throw new ApiError(422, 'Teilweise gespeichert, nicht gespeichert: ' . implode(' · ', $errors));
+        $after = self::getMap($m['id'], false);
+        return ['ok' => true, 'regions' => array_map(fn($r) => ['id' => $r['id'], 'name' => $r['name'], 'color' => $r['color']], $after['regions']), 'unit_colors' => $after['unit_colors'], 'palette' => $after['look']['palette']];
     }
 
     private static function deleteRegion(int $mapId, int $rid): array

@@ -1,5 +1,11 @@
 # Changelog – Gebietskarten (`klxm/studio-gebietskarten`)
 
+## 0.10.1 (2026-11-30)
+
+- **MCP angeglichen:** neue Werkzeuge `set_area_colors` (Farben der Gebiete, einzelner Flächen, automatische Palette) und `set_area_look`
+  (Ausschnitt, Flächen ohne Gebiet, Namen immer/beim Überfahren/nie, Linienstärken, Hover, Schatten, Liste, Stil der Namen);
+  `get_area_map` liefert Farben, eingefärbte Flächen und Aussehen mit.
+
 ## 0.10.0 (2026-11-30)
 
 - **Editor verständlicher:** Reiter Gebiete · Aussehen und Namen · Einstellungen statt vier Abschnitten mit drei Karten;

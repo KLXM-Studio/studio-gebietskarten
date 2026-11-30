@@ -1,5 +1,11 @@
 # Changelog – Gebietskarten (`klxm/studio-gebietskarten`)
 
+## 0.11.2 (2026-11-30)
+
+- Reiter „Farben“ in Unterreitern: Gebiete · Grundkarte und Linien · Flächen. „Grundkarte und Linien“ zeigt links die große
+  Karte wie auf der Website (statt kleiner Vorschau), „Flächen“ schaltet das Einfärben gleich ein.
+- Liste der einzeln eingefärbten Flächen zeigt gespeicherte Farben gleich beim Öffnen (bisher erst nach einer Änderung).
+
 ## 0.11.1 (2026-11-30)
 
 - Farbe der Flächen ohne Gebiet und der Linien steht jetzt im Reiter „Farben“ (Karte „Grundkarte und Linien“) – mit kleiner Vorschau.

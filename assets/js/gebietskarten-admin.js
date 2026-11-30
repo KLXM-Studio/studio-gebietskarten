@@ -282,7 +282,7 @@
     W.dark = b.dataset.gkWscheme === 'dark';
     const bb = document.querySelector('[data-gk-basebox]');
     if (bb) { bb.setAttribute('style', W.dark ? bb.dataset.dark : bb.dataset.light); bb.dataset.scheme = W.dark ? 'dark' : 'light'; }
-    document.querySelectorAll('[data-gk-wscheme]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    document.querySelectorAll('[data-gk-wscheme]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.gkWscheme === b.dataset.gkWscheme)));
     canvas?.classList.toggle('is-dark', W.dark);
     if (canvas) { canvas.style.setProperty('--gk-wbg', data.kitDark.bg); canvas.style.setProperty('--gk-wfree', data.kitDark.surface); canvas.style.setProperty('--gk-wline', data.kitDark.line); }
     repaintAll();
@@ -345,6 +345,32 @@
     paintToggle.setAttribute('aria-pressed', String(paintToggle.getAttribute('aria-pressed') !== 'true'));
     setTool();
   });
+
+  // Reiter Farben → Unterreiter: Farbe der Gebiete · Grundkarte und Linien (große Vorschau wie auf der Website statt Arbeitskarte) · Einzelne Flächen (malt)
+  const ctabs = [...document.querySelectorAll('[data-gk-ctab]')];
+  const cselect = (name, focus) => {
+    ctabs.forEach(t => { const on = t.dataset.gkCtab === name; t.setAttribute('aria-selected', String(on)); t.setAttribute('aria-pressed', String(on)); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); });
+    document.querySelectorAll('[data-gk-cpanel]').forEach(p => { p.hidden = p.dataset.gkCpanel !== name; });
+    const base = name === 'karte';
+    document.querySelectorAll('[data-gk-mapslot="farben"], [data-gk-colhow]').forEach(x => { x.hidden = base; });
+    const wrap = document.querySelector('[data-gk-basewrap]');
+    if (wrap) wrap.hidden = !base;
+    if (paintToggle) paintToggle.setAttribute('aria-pressed', String(name === 'flaechen'));
+    setTool();
+    if (base) document.dispatchEvent(new CustomEvent('gk:base'));
+  };
+  ctabs.forEach((t, i) => {
+    t.addEventListener('click', () => cselect(t.dataset.gkCtab));
+    t.addEventListener('keydown', e => {
+      const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ctabs.length - 1 }[e.key];
+      if (n === undefined) return;
+      e.preventDefault();
+      cselect(ctabs[(n + ctabs.length) % ctabs.length].dataset.gkCtab, true);
+    });
+  });
+  document.querySelectorAll('[data-gk-cpanel]').forEach(p => { p.hidden = p.dataset.gkCpanel !== 'gebiete'; });
+  ctabs.forEach(t => t.setAttribute('aria-pressed', t.getAttribute('aria-selected')));
+  renderUplist();   // gespeicherte eigene Farben einzelner Flächen gleich auflisten
 
   // Seitenfeld „Gewähltes Gebiet“: Name (eigene Karte) und Farbe – gespeichert über die Leiste (Teil „farben“)
   const insp = document.querySelector('[data-gk-insp]');          // Reiter Farben: Farbe des gewählten Gebiets
@@ -921,7 +947,8 @@
     // Einstellungen des Reiters „Aussehen“ (Ausschnitt, Stil, Hover …) – gehen in denselben Entwurf
     const lookPanel = document.querySelector('[data-gk-look]');
     const site = document.querySelector('[data-gk-sitebox]');
-    const baseBox = document.querySelector('[data-gk-basebox]');   // Reiter Farben: kleine Karte wie auf der Website
+    const baseBox = document.querySelector('[data-gk-basebox]');   // Reiter Farben → Grundkarte und Linien: große Vorschau wie auf der Website
+    const baseOpen = () => !!baseBox && !baseBox.closest('[data-gk-basewrap]').hidden;
     const opts = () => {
       const o = {};
       document.querySelectorAll('[data-gk-look] [data-gk-look-f], [data-gk-base] [data-gk-look-f]').forEach(el => {
@@ -1047,7 +1074,7 @@
       const anc = a?.dataset.gkAnchor;
       box.innerHTML = json.box;
       if (site && json.preview) site.innerHTML = json.preview;
-      if (baseBox && json.preview) baseBox.innerHTML = json.preview;
+      if (baseOpen() && json.preview) baseBox.innerHTML = json.preview;
       info = json.info || {};
       if (lab) handle(lab)?.focus({ preventScroll: true });
       else if (anc) box.querySelector(`[data-gk-anchor="${CSS.escape(anc)}"]`)?.focus({ preventScroll: true });
@@ -1258,7 +1285,8 @@
     });
     document.addEventListener('gk:assign-saved', () => draft(0));
     // beim Wechsel nach „Aussehen“ mit offenen Farben bzw. Zuordnung: neu zeichnen, damit die Karte dem Stand der anderen Reiter folgt
-    document.addEventListener('gk:tab', e => { if ((e.detail === 'darstellung' && paintDraft()) || e.detail === 'test' || e.detail === 'farben') draft(0); });
+    document.addEventListener('gk:tab', e => { if ((e.detail === 'darstellung' && paintDraft()) || e.detail === 'test' || (e.detail === 'farben' && baseOpen())) draft(0); });
+    document.addEventListener('gk:base', () => draft(0));
     // Live-Test: Karte wie auf der Website (Klick-Verhalten, Breite), Links nur anzeigen
     const testBox = document.querySelector('[data-gk-testbox]');
     const testStage = document.querySelector('[data-gk-tstage]');
@@ -1282,8 +1310,7 @@
       e.preventDefault();
       if (testNote) testNote.textContent = href ? tl('linkTo', { url: href }) : tl('noLink');
     });
-    const basePanel = baseBox?.closest('[data-gk-panel]');
-    if (testOpen() || (basePanel && !basePanel.hidden)) draft(0);   // Seite direkt mit #test geöffnet
+    if (testOpen()) draft(0);   // Seite direkt mit #test geöffnet
     // Ansicht: Namen verschieben (Bearbeiten) oder wie auf der Website (mit Hover)
     const modes = [...document.querySelectorAll('[data-gk-mode]')];
     modes.forEach(m => m.addEventListener('click', () => {

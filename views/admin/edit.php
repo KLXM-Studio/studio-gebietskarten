@@ -281,20 +281,25 @@ $baseColor = function (string $part, string $label, string $auto, string $attr =
 <div class="gk-ed">
   <section class="adm-card gk-ed__map" aria-labelledby="gk-col-h">
     <div class="gk-ed__head"><h2 id="gk-col-h"><?= e(__('Farben')) ?></h2></div>
-    <p class="gk-ed__how"><?= icon('palette') ?> <span><?= __('Klick auf ein Gebiet der Karte wählt es rechts aus. Mit <b>Flächen einfärben</b> färben Sie einzelne Flächen ein – Klick oder Malen, <kbd>Alt</kbd>+Klick entfernt die Farbe.') ?></span></p>
+    <p class="gk-ed__how" data-gk-colhow><?= icon('palette') ?> <span><?= __('Klick auf ein Gebiet der Karte wählt es rechts aus. Im Unterreiter <b>Flächen</b> färben Sie einzelne Flächen ein – Klick oder Malen, <kbd>Alt</kbd>+Klick entfernt die Farbe.') ?></span></p>
     <div data-gk-mapslot="farben"></div>
+    <div class="gk-basebig" data-gk-basewrap hidden>
+      <div class="gk-ed__head gk-mapbar"><div class="gk-seg gk-seg--small" role="group" aria-label="<?= e(__('Farbschema der Vorschau')) ?>">
+        <button type="button" data-gk-wscheme="light" aria-pressed="true"><?= e(__('Hell')) ?></button><button type="button" data-gk-wscheme="dark" aria-pressed="false"><?= e(__('Dunkel')) ?></button></div>
+        <span class="adm-muted"><?= e(__('Vorschau wie auf der Website')) ?></span></div>
+      <div class="gk-prevbox" data-gk-preview data-gk-basebox data-light="<?= e(Preview::vars($kitLight)) ?>" data-dark="<?= e(Preview::vars($kitDark)) ?>" style="<?= e(Preview::vars($kitLight)) ?>"></div>
+    </div>
   </section>
   <aside class="gk-ed__side">
-    <section class="adm-card gk-rule" aria-labelledby="gk-rule-h">
-      <h2 id="gk-rule-h"><?= e(__('Welche Farbe gilt?')) ?></h2>
-      <ol class="gk-rule__list">
-        <li><b><?= e(__('Eigene Farbe einer Fläche')) ?></b> – <?= e(__('geht immer vor (z. B. eine Stadt hervorheben).')) ?></li>
-        <li><b><?= e(__('Farbe des Gebiets')) ?></b> – <?= e(__('gilt für alle seine übrigen Flächen.')) ?></li>
-        <li><b><?= e(__('Automatisch')) ?></b> – <?= e(__('Gebiete ohne eigene Farbe bekommen eine Farbe der Palette; Nachbarn nie dieselbe.')) ?></li>
-      </ol>
-    </section>
+    <section class="adm-card gk-colorcard" data-gk-ctabs>
+      <div class="gk-seg gk-seg--small gk-ctabs" role="tablist" aria-label="<?= e(__('Farben')) ?>">
+        <button type="button" role="tab" id="gk-ct-gebiete" aria-controls="gk-cp-gebiete" data-gk-ctab="gebiete" aria-selected="true"><?= e(__('Gebiete')) ?></button>
+        <button type="button" role="tab" id="gk-ct-karte" aria-controls="gk-cp-karte" data-gk-ctab="karte" aria-selected="false" tabindex="-1"><?= e(__('Grundkarte und Linien')) ?></button>
+        <?php if ($editable): ?><button type="button" role="tab" id="gk-ct-flaechen" aria-controls="gk-cp-flaechen" data-gk-ctab="flaechen" aria-selected="false" tabindex="-1"><?= e(__('Flächen')) ?></button><?php endif; ?>
+      </div>
+      <div class="gk-cpanel" role="tabpanel" id="gk-cp-gebiete" aria-labelledby="gk-ct-gebiete" data-gk-cpanel="gebiete">
     <?php if ($regions && ($own || $table)): ?>
-    <section class="adm-card gk-insp gk-colors" data-gk-insp aria-labelledby="gk-cregs-h">
+    <section class="gk-insp gk-colors" data-gk-insp aria-labelledby="gk-cregs-h">
       <h2 id="gk-cregs-h"><?= e(__('Farbe der Gebiete')) ?></h2>
       <ul class="gk-cregs" role="radiogroup" aria-labelledby="gk-cregs-h" data-gk-cregs>
         <?php foreach ($regions as $r): ?><li><button type="button" role="radio" aria-checked="false" data-gk-creg="<?= (int) $r['id'] ?>"><span class="gk-ed__sw" data-gk-sw="<?= (int) $r['id'] ?>" style="background:<?= e($color($r)) ?>"></span><span class="gk-cregs__name"><?= e($r['name']) ?></span><span class="gk-cregs__c" data-gk-cname="<?= (int) $r['id'] ?>"></span></button></li><?php endforeach; ?>
@@ -324,24 +329,34 @@ $baseColor = function (string $part, string $label, string $auto, string $attr =
       </div>
       <p class="f-help" data-gk-insp-where></p>
     </section>
-    <section class="adm-card" aria-labelledby="gk-pal-h">
+    <section class="gk-pal" aria-labelledby="gk-pal-h">
       <h2 id="gk-pal-h"><?= e(__('Automatische Farben')) ?></h2>
       <div class="f"><label for="gk-palette"><?= e(__('Palette für Gebiete ohne eigene Farbe')) ?></label>
         <select id="gk-palette" data-gk-palette><?php foreach (Colors::presetOptions() as $k => $l): ?><option value="<?= e($k) ?>"<?= $k === $map['options']['palette'] ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
     </section>
     <?php endif; ?>
-    <section class="adm-card gk-base" aria-labelledby="gk-base-h" data-gk-base>
-      <h2 id="gk-base-h"><?= e(__('Grundkarte und Linien')) ?></h2>
-      <div class="gk-prevbox gk-base__map" data-gk-preview data-gk-basebox data-light="<?= e(Preview::vars($kitLight)) ?>" data-dark="<?= e(Preview::vars($kitDark)) ?>" style="<?= e(Preview::vars($kitLight)) ?>" aria-hidden="true" inert></div>
+    <section class="gk-rule" aria-labelledby="gk-rule-h">
+      <h2 id="gk-rule-h"><?= e(__('Welche Farbe gilt?')) ?></h2>
+      <ol class="gk-rule__list">
+        <li><b><?= e(__('Eigene Farbe einer Fläche')) ?></b> – <?= e(__('geht immer vor (z. B. eine Stadt hervorheben).')) ?></li>
+        <li><b><?= e(__('Farbe des Gebiets')) ?></b> – <?= e(__('gilt für alle seine übrigen Flächen.')) ?></li>
+        <li><b><?= e(__('Automatisch')) ?></b> – <?= e(__('Gebiete ohne eigene Farbe bekommen eine Farbe der Palette; Nachbarn nie dieselbe.')) ?></li>
+      </ol>
+    </section>
+      </div>
+      <div class="gk-cpanel" role="tabpanel" id="gk-cp-karte" aria-labelledby="gk-ct-karte" data-gk-cpanel="karte">
+    <section class="gk-base" aria-label="<?= e(__('Grundkarte und Linien')) ?>" data-gk-base>
       <?= $baseColor('rest', __('Flächen ohne Gebiet'), __('Automatisch (grau, aus der Linienfarbe des Kits)'), ' data-gk-rest-c') ?>
       <?= $baseColor('edge', __('Rand der Gebiete'), __('Automatisch (Hintergrund des Kits)')) ?>
       <?= $baseColor('lines', __('Grenzen innerhalb der Gebiete'), __('Automatisch (wie der Rand)'), ' data-gk-lines-w') ?>
       <p class="f-help"><?= __('Stärke der Linien und welche Flächen erscheinen: Reiter <a href="#darstellung">Aussehen und Namen</a>.') ?></p>
     </section>
+      </div>
     <?php if ($editable): ?>
-    <section class="adm-card gk-upaints" aria-labelledby="gk-up-h">
+      <div class="gk-cpanel" role="tabpanel" id="gk-cp-flaechen" aria-labelledby="gk-ct-flaechen" data-gk-cpanel="flaechen">
+    <section class="gk-upaints" aria-labelledby="gk-up-h">
       <h2 id="gk-up-h"><?= e(__('Einzelne Flächen')) ?></h2>
-      <button type="button" class="adm-btn adm-btn--small gk-zoomtoggle" data-gk-painttoggle aria-pressed="false"><?= icon('paint-brush') ?> <?= e(__('Flächen einfärben')) ?></button>
+      <button type="button" class="adm-btn adm-btn--small gk-zoomtoggle" data-gk-painttoggle aria-pressed="false" hidden><?= icon('paint-brush') ?> <?= e(__('Flächen einfärben')) ?></button>
       <div class="gk-painttool" data-gk-painttool hidden>
         <label class="gk-painttool__c"><?= e(__('Farbe')) ?> <input type="color" value="#d95f02" data-gk-paint-c></label>
         <label class="gk-painttool__c"><?= e(__('im Dunkeln')) ?> <input type="color" value="#d95f02" data-gk-paint-d disabled> <span class="gk-lab-check"><input type="checkbox" data-gk-paint-dauto checked> <?= e(__('automatisch')) ?></span></label>
@@ -349,7 +364,9 @@ $baseColor = function (string $part, string $label, string $auto, string $attr =
       <ul class="gk-uplist" data-gk-uplist></ul>
       <p class="adm-muted f-help" data-gk-upempty><?= e(__('Noch keine Fläche mit eigener Farbe.')) ?></p>
     </section>
+      </div>
     <?php endif; ?>
+    </section>
   </aside>
 </div>
 </div>

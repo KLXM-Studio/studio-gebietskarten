@@ -42,7 +42,7 @@
     Sie über „Weitere Angaben“ bzw. „Eintrag bearbeiten“.</p>
 
   <h3 id="gebietskarten-farben">Farben</h3>
-  <p>Alle Farben stehen im Reiter <b>Farben</b> – mit derselben Arbeitskarte wie unter Gebiete. Es gilt immer: <b>eigene Farbe einer Fläche</b>
+  <p>Alle Farben stehen im Reiter <b>Farben</b> (Unterreiter <i>Gebiete</i>, <i>Grundkarte und Linien</i>, <i>Flächen</i>) – mit derselben Arbeitskarte wie unter Gebiete. Es gilt immer: <b>eigene Farbe einer Fläche</b>
     vor <b>Farbe des Gebiets</b> vor <b>Automatisch</b> (Palette, Nachbarn nie gleich).</p>
   <ul>
     <li><b>Farbe der Gebiete:</b> Gebiet in der Liste oder auf der Karte anklicken, dann eine Farbe wählen – Auto, eine Farbe des Kits, der Palette
@@ -50,8 +50,8 @@
       steht dort, wo die Farbe gespeichert wird (Farbfeld des Eintrags oder – ohne Farbfeld – die Karte).</li>
     <li><b>Automatische Farben:</b> Palette (gut unterscheidbar) oder Töne der Akzentfarbe – für alle Gebiete ohne eigene Farbe.</li>
     <li><b>Grundkarte und Linien:</b> Farbe der Flächen ohne Gebiet, des Rands und der Grenzen innerhalb – Auto (aus dem Kit), eine Farbe des Kits oder
-      mit der Pipette eine eigene Farbe (hell und im Dunkeln). Die kleine Karte zeigt das Ergebnis sofort.</li>
-    <li><b>Einzelne Flächen:</b> <b>Flächen einfärben</b> einschalten, Farbe wählen, Flächen anklicken oder übermalen; <kbd>Alt</kbd>+Klick bzw.
+      mit der Pipette eine eigene Farbe (hell und im Dunkeln). Links steht dabei die Karte wie auf der Website.</li>
+    <li><b>Einzelne Flächen:</b> im Unterreiter <i>Flächen</i> Farbe wählen und Flächen anklicken oder übermalen; <kbd>Alt</kbd>+Klick bzw.
       „entfernen“ in der Liste nimmt die Farbe zurück.</li>
     <li><b>Hell</b>/<b>Dunkel</b> über der Karte zeigt die Farben so, wie Besucher sie im jeweiligen Farbschema sehen – vom Server berechnet wie auf der Website.</li>
   </ul>

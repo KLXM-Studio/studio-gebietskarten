@@ -23,9 +23,13 @@ final class Repo
     /** Standard der Darstellung */
     public const OPTIONS = [
         'rest' => true,        // nicht zugeordnete Einheiten im Ausschnitt zeigen
+        'gaps' => false,
+        'edge' => 7,           // seit 0.10.0: Rand der Gebiete in Schritten von 0,2 px (7 = 1,4 px wie bisher; 0 = ohne Rand)
+        'lines_w' => 3,        // seit 0.10.0: Grenzen innerhalb der Gebiete in Schritten von 0,2 px (3 = 0,6 px wie bisher)       // seit 0.10.0: bei rest = false nicht zugeordnete Einheiten zwischen den Gebieten trotzdem zeigen (Lücken)
         'fit' => 'scope',      // Ausschnitt: scope (alle Einheiten) | regions (nur Gebiete)
         'lines' => true,       // Grenzen der Einheiten innerhalb der Gebiete
         'labels' => false,     // Namen der Gebiete in der Karte
+        'names' => 'always',   // seit 0.10.0: Namen immer (always) oder nur beim Überfahren/Fokus (hover; Touch-Geräte: immer)
         'list' => true,        // Liste der Gebiete unter der Karte sichtbar (sonst nur für Screenreader)
         // seit 0.3.0 – Beschriftungen (Labels), je Gebiet abweichend in der Spalte labels
         'label_mode' => 'pole',   // Lage automatisch: pole (Pol der Unzugänglichkeit) | legacy (bisherige Lage, Bestandskarten)
@@ -40,14 +44,14 @@ final class Repo
     ];
 
     /** Optionen des Abschnitts „Darstellung“ (eigene Route, Vorschau als Entwurf) – das Formular „Einstellungen“ lässt sie unverändert */
-    public const LOOK = ['hover', 'shadow', 'pill_shadow', 'palette', 'label_size', 'label_style', 'label_caps'];
+    public const LOOK = ['hover', 'shadow', 'pill_shadow', 'palette', 'label_size', 'label_style', 'label_caps', 'fit', 'rest', 'gaps', 'labels', 'names', 'edge', 'lines_w', 'lines', 'list'];   // seit 0.10.0: Ausschnitt, Flächen ohne Gebiet, Namen – mit Live-Vorschau
 
     /** Bestandskarten (vor 0.3.0, ohne label_mode): Beschriftung wie bisher – gleiche Lage, Größe M, Schrift des Kits */
     public const LEGACY = ['label_mode' => 'legacy', 'label_size' => 'm', 'label_style' => 'kit', 'label_caps' => false];
 
     /** Erlaubte Werte der Auswahl-Optionen */
     public const ENUMS = ['fit' => ['scope', 'regions'], 'label_mode' => ['pole', 'legacy'], 'label_size' => Labels::SIZE_KEYS, 'label_style' => Labels::STYLES,
-        'hover' => ['none', 'subtle', 'lift'], 'palette' => ['default', 'accent']];
+        'hover' => ['none', 'subtle', 'lift'], 'palette' => ['default', 'accent'], 'names' => ['always', 'hover']];
 
     /** @return array<string, callable(Table): mixed> */
     public static function tables(): array
@@ -62,6 +66,7 @@ final class Repo
                 ->column('binding', 'json')
                 ->column('options', 'json')
                 ->column('labels', 'json')       // 0.3.0: Beschriftung je Gebiet (Labels::clean), Schlüssel r{id} / e{eintrag}
+                ->column('paint', 'json')        // 0.10.0: eigene Farben {r: {e12: {c, d}}, u: {05170: {c, d}}} – Gebiete ohne Farbfeld, einzelne Flächen
                 ->column('created_at', 'datetime')->column('updated_at', 'datetime'),
             self::REGIONS => fn(Table $t) => $t->id()
                 ->column('map_id', 'int', ['null' => false])
@@ -100,10 +105,37 @@ final class Repo
         $opt = array_replace(self::OPTIONS, array_key_exists('label_mode', $stored) ? [] : self::LEGACY, array_intersect_key($stored, self::OPTIONS));
         foreach (self::ENUMS as $k => $allowed) if (!in_array($opt[$k], $allowed, true)) $opt[$k] = self::OPTIONS[$k];
         foreach (self::OPTIONS as $k => $def) if (is_bool($def)) $opt[$k] = (bool) $opt[$k];
+        foreach (self::OPTIONS as $k => $def) if (is_int($def)) $opt[$k] = max(0, min(30, (int) $opt[$k]));
         $m['options'] = $opt;
         $m['binding'] = (array) (json_decode((string) ($m['binding'] ?? ''), true) ?: []);
         $m['labels'] = Labels::cleanAll(json_decode((string) ($m['labels'] ?? ''), true));
+        $m['paint'] = self::cleanPaint(json_decode((string) ($m['paint'] ?? ''), true));
         return $m;
+    }
+
+    /**
+     * Eigene Farben bereinigen: r = je Gebiet (Schlüssel r{id}/e{id}, nur wo die Farbe nicht im Gebiet bzw. Eintrag steht),
+     * u = je Fläche (amtlicher Schlüssel). c = Farbe hell (#RRGGBB), d = im Dunkeln (optional, sonst automatisch).
+     * @return array{r: array<string, array{c: string, d: string}>, u: array<string, array{c: string, d: string}>}
+     */
+    public static function cleanPaint(mixed $in): array
+    {
+        $out = ['r' => [], 'u' => []];
+        foreach (['r' => '~^[re]\d{1,10}$~', 'u' => '~^\d{2,12}$~'] as $k => $re) {
+            foreach ((array) (is_array($in) ? ($in[$k] ?? []) : []) as $key => $v) {
+                $c = is_array($v) ? Colors::hex((string) ($v['c'] ?? '')) : '';
+                if (!preg_match($re, (string) $key) || $c === '') continue;
+                $out[$k][(string) $key] = ['c' => $c, 'd' => Colors::hex((string) ($v['d'] ?? ''))];
+            }
+        }
+        return $out;
+    }
+
+    /** Eigene Farben speichern (vollständig, bereinigt) */
+    public static function savePaint(int $mapId, array $paint): void
+    {
+        app()->db->update(self::MAPS, ['paint' => json_encode(self::cleanPaint($paint), JSON_UNESCAPED_UNICODE)], 'id = ?', [$mapId]);
+        self::touch($mapId);
     }
 
     /** Karte anlegen oder ändern. @return int ID */
@@ -114,7 +146,7 @@ final class Repo
         $opt = [];
         foreach (self::OPTIONS as $k => $def) {
             $v = $in['options'][$k] ?? $def;
-            $opt[$k] = is_bool($def) ? filter_var($v, FILTER_VALIDATE_BOOL) : (in_array($v, self::ENUMS[$k] ?? [], true) ? $v : $def);
+            $opt[$k] = is_bool($def) ? filter_var($v, FILTER_VALIDATE_BOOL) : (is_int($def) ? max(0, min(30, (int) $v)) : (in_array($v, self::ENUMS[$k] ?? [], true) ? $v : $def));
         }
         $row = [
             'title' => mb_substr(trim((string) ($in['title'] ?? '')), 0, 160) ?: __('Gebietskarte'),
@@ -281,11 +313,22 @@ final class Repo
     /** Optionen mit den bereinigten Werten der Darstellung (LOOK) aus $in – für Speichern und Entwurf der Vorschau */
     public static function look(array $options, array $in): array
     {
+        // Flächen ohne Gebiet als ein Umschalter: all (alle grau) | gaps (nur Lücken zwischen den Gebieten) | none
+        // Namen als ein Umschalter: always | hover | none (= labels aus)
+        if (isset($in['namesmode']) && in_array($in['namesmode'], ['always', 'hover', 'none'], true)) {
+            $in['labels'] = $in['namesmode'] !== 'none';
+            if ($in['namesmode'] !== 'none') $in['names'] = $in['namesmode'];
+        }
+        if (isset($in['restmode']) && in_array($in['restmode'], ['all', 'gaps', 'none'], true)) {
+            $in['rest'] = $in['restmode'] === 'all';
+            $in['gaps'] = $in['restmode'] === 'gaps';
+        }
         foreach (self::LOOK as $k) {
             if (!array_key_exists($k, $in)) continue;
             $def = self::OPTIONS[$k];
             $v = $in[$k];
-            $options[$k] = is_bool($def) ? filter_var($v, FILTER_VALIDATE_BOOL) : (in_array($v, self::ENUMS[$k] ?? [], true) ? $v : $def);
+            $options[$k] = is_bool($def) ? filter_var($v, FILTER_VALIDATE_BOOL)
+                : (is_int($def) ? max(0, min(30, (int) round((float) $v))) : (in_array($v, self::ENUMS[$k] ?? [], true) ? $v : $def));
         }
         return $options;
     }

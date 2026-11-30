@@ -1,5 +1,49 @@
 # Changelog – Gebietskarten (`klxm/studio-gebietskarten`)
 
+## 0.10.0 (2026-11-30)
+
+- **Editor verständlicher:** Reiter Gebiete · Aussehen und Namen · Einstellungen statt vier Abschnitten mit drei Karten;
+  eine Speicherleiste für alles (⌘/Strg+S, Verwerfen) statt vier Knöpfen.
+- **Zuordnen wie Malen:** Gebiete als Farbtöpfe (gewähltes Gebiet umrahmt, seine Flächen umrandet), Klick oder mit gedrückter
+  Maustaste malen, Hinweis „Fläche – Gebiet“ beim Zeigen, Alt+Klick gibt frei, Umschalt+Klick wählt das Gebiet der Fläche,
+  ungespeicherte Flächen gestrichelt, Rückgängig/Wiederholen je Schritt. Flächenliste mit Umschalt-Knöpfen; die Suche markiert
+  Treffer auf der Karte.
+- **Neue Gebiete bei Datentabellen** direkt im Editor: Eintrag als Entwurf (Name, Farbe), Flächen zuordnen, dann veröffentlichen.
+- Tablet und Telefon: Gebiete über der Karte, Flächenliste darunter.
+- **Ausschnitt prominent mit Live-Vorschau:** unter „Aussehen“ ganz oben „Ganze Karte / Nur die Gebiete“ und der Schalter „Flächen
+  ohne Gebiet zeigen“ (vorher versteckt in den Einstellungen; `Repo::LOOK` um `fit`, `rest`). Über der Arbeitskarte „Ganze Karte /
+  Auf die Gebiete“ (nur die Ansicht im Editor, gemerkt im Browser).
+- **Aussehen und Namen in einem Reiter mit einer Karte:** Ausschnitt, Flächen ohne Gebiet, Namen (Schalter, Größe, Stil), Name je Gebiet,
+  Farben und Hover wirken sofort in derselben Karte; „Wie auf der Website“ zeigt sie mit Hover. Ein Entwurf, ein Speichern
+  (`POST …/beschriftung` mit `options` und `show`).
+- **Flächen ohne Gebiet: Alle · Nur dazwischen · Keine** – „Nur dazwischen“ zeigt nur Lücken, die ringsum von der Auswahl umschlossen
+  sind (Option `gaps`).
+- Namen bleiben immer ganz im Bild (vorher konnte ein von Hand gesetzter Name nach dem Zuschneiden am Rand abgeschnitten werden).
+- **Reiter „Live-Test“:** Karte wie auf der Website mit allen offenen Änderungen – Hover, Namen beim Überfahren, Info-Fenster, Tastatur;
+  Breite Desktop/Tablet/Telefon, Klick Link/Info-Fenster, Hell/Dunkel; Links nur angezeigt (`POST …/beschriftung` mit `live`).
+- **Namen: Immer · Beim Überfahren · Nie** (Option `names`, Website: Klasse `gk--labhover`, Skript blendet beim Zeigen/Fokus ein,
+  Touch-Geräte immer) statt Schalter „Namen zeigen“.
+- **Linien mit Schieberegler und Zahl:** Rand der Gebiete (`edge`) und Grenzen innerhalb (`lines_w`) in 0,2-px-Schritten
+  (Klassen `gk-ew-N`/`gk-lw-N`, Standard ohne Klasse – Bestandskarten unverändert); „Grenzen innerhalb“ und „Liste unter der Karte“
+  von Einstellungen nach Aussehen.
+- **Reiter „Farben“:** alle Farben an einer Stelle – Farbe der Gebiete (Farbfelder für Kit, Palette, Auto, Pipette), automatische Palette,
+  einzelne Flächen einfärben (Liste mit „entfernen“), Regel „Fläche vor Gebiet vor Automatisch“. Die Arbeitskarte wandert zwischen
+  „Gebiete“ und „Farben“; wirksame Farben hell/dunkel rechnet der Server (`POST …/farben` mit `draft`), auch die Vorschau unter „Aussehen“
+  zeigt offene Farben und Zuordnung. Die Palette ist aus „Aussehen“ nach „Farben“ gewandert.
+- **Farben je Gebiet und je Fläche:** Seitenfeld „Gewähltes Gebiet“ mit Name und Farbe (Kit-Farbe, Palette, eigene Farbe hell/dunkel,
+  Kontrast); bei Datentabellen im Farbfeld des Eintrags, ohne Farbfeld in der Karte (Spalte `paint`, `POST …/farben`). Werkzeug
+  „Fläche einfärben“ für einzelne Flächen (paint.u, eigene Ebene über dem Gebiet, Dunkel-Wert automatisch, CSP ohne style).
+  Name und Farbe stehen nur noch dort (nicht mehr zusätzlich im Formular „Weitere Angaben“).
+  Farbauswahl mit echten Farbfeldern (Kit, Palette, Automatisch, Pipette für eigene Farben); Arbeitskarte mit Hell/Dunkel.
+- **Aussehen ohne Umschalten:** eine Karte wie auf der Website – mit Hover, Schatten und verschiebbaren Namen; „Effekt zeigen“.
+  Bei „Gewähltes Gebiet“ zeigt jede Einstellung den geerbten Wert („Wie alle Gebiete: …“), Abweichungen sind markiert und
+  lassen sich zurücksetzen. Ausgeblendete Namen erscheinen nur am gewählten Gebiet; Warnrahmen nur dort.
+- Formulare der Seite (Neues Gebiet, Veröffentlichen, Weitere Angaben) sichern vorher alle offenen Änderungen der Leiste.
+- **Arbeitskarte zoombar** mit Schalter „Zoomen“: Scrollrad, Pinch, −/+, Einpassen; Ziehen verschiebt, Klick ordnet weiter zu. Ohne
+  Schalter scrollt die Seite wie gewohnt und Ziehen malt. Umrandungen (gewähltes Gebiet, ungespeichert, Zeigen) als eigene Ebene –
+  gleich dick, auch gezoomt.
+- Beim Wechsel des Reiters springt die Seite zur Reiterleiste (vorher schaute man vom Ende eines langen Reiters ins Leere).
+
 ## 0.9.0 (2026-11-30)
 
 - **MCP-Werkzeuge für KI-Agenten:** `list_area_maps`, `get_area_map`, `find_area_units`, `create_area_map`, `save_area_region`,

@@ -17,7 +17,7 @@ namespace Klxm\Gebietskarten;
 final class Render
 {
     /** Ändert sich die Berechnung, ändert sich der Schlüssel des Zwischenspeichers */
-    private const VERSION = 5;
+    private const VERSION = 7;   // 6: Lücken (gaps) seit 0.10.0
     private const WIDTH = 1000;
 
     private static int $count = 0;
@@ -40,8 +40,8 @@ final class Render
         $files = [];
         $missing = [];
         foreach (Bases::files($map['base'], $map['level'], $map['scope'], $missing) as $f) $files[] = $f . '@' . filemtime($f);
-        $key = md5(json_encode([self::VERSION, site()->key, $map['base'], $map['level'], $map['scope'], $map['options']['fit'], $map['options']['rest'],
-            $map['source'], $assign, $editor, $files]) ?: '');
+        $key = md5(json_encode([self::VERSION, site()->key, $map['base'], $map['level'], $map['scope'], $map['options']['fit'], $map['options']['rest'], $map['options']['gaps'] ?? false,
+            $map['source'], $assign, $editor, $files, array_keys((array) ($map['paint']['u'] ?? []))]) ?: '');
         $cache = Gebietskarten::cacheDir() . '/' . $key . '.json';
         if (is_file($cache) && is_array($c = json_decode((string) file_get_contents($cache), true)) && isset($c['w'])) return $c;
 
@@ -76,8 +76,9 @@ final class Render
             $b = [$b[0] - $padX, $b[1] - $padY, $b[2] + $padX, $b[3] + $padY];
         }
         $drawn = [];
+        $gaps = !$editor && !$map['options']['rest'] && !empty($map['options']['gaps']) ? self::gaps($owner, $units) : [];
         foreach ($units as $id => $u) {
-            if (!isset($owner[$id]) && !$editor && !$map['options']['rest']) continue;
+            if (!isset($owner[$id]) && !$editor && !$map['options']['rest'] && !isset($gaps[$id])) continue;
             if ($fitRegions && !isset($owner[$id]) && !self::touches($u, $data['arcs'], $b)) continue;
             $drawn[$id] = $u;
         }
@@ -100,6 +101,11 @@ final class Render
         if ($rest && !$editor) $out['rest'] = Topo::path(Topo::merge($rest, $arcs));
         if ($editor) {
             foreach ($drawn as $id => $u) $out['units'][(string) $id] = Topo::path(Topo::merge([$u], $arcs));
+        } else {
+            // einzeln eingefärbte Flächen (paint.u, seit 0.10.0): eigener Umriss über dem Gebiet
+            foreach (array_keys((array) ($map['paint']['u'] ?? [])) as $id) {
+                if (isset($drawn[(string) $id])) $out['units'][(string) $id] = Topo::path(Topo::merge([$drawn[(string) $id]], $arcs));
+            }
         }
         // Grenzen der Einheiten innerhalb eines Gebiets bzw. innerhalb des Rests (zwischen Gebieten zeichnet der Rand der Fläche)
         $sides = [];
@@ -133,6 +139,34 @@ final class Render
     }
 
     /** Liegt eine Einheit (grob, über ihre Bögen) im Ausschnitt? */
+    /**
+     * Lücken: nicht zugeordnete Einheiten, die von der Auswahl umschlossen sind – von ihnen führt kein Weg über andere nicht
+     * zugeordnete Einheiten nach außen (Rand der Kartendaten). Flutfüllung von außen über gemeinsame Grenzen; was nicht erreicht
+     * wird, liegt zwischen den Gebieten (z. B. eine Gemeinde mitten in einer Region). @return array<string, true>
+     */
+    private static function gaps(array $owner, array $units): array
+    {
+        $byArc = [];
+        foreach ($units as $id => $u) foreach ($u['polys'] as $poly) foreach ($poly as $ring) foreach ($ring as $r) $byArc[$r < 0 ? ~$r : $r][(string) $id] = true;
+        $nb = [];
+        $queue = [];
+        $seen = [];
+        foreach ($byArc as $ids) {
+            $ids = array_keys($ids);
+            $free = array_values(array_filter($ids, fn($x) => !isset($owner[$x])));
+            // Bogen nur einer Einheit = Rand der Kartendaten: freie Einheit dort ist „außen“
+            if (count($ids) === 1 && $free) foreach ($free as $f) if (!isset($seen[$f])) { $seen[$f] = true; $queue[] = $f; }
+            foreach ($free as $a) foreach ($free as $b) if ($a !== $b) $nb[$a][$b] = true;
+        }
+        while ($queue) {
+            $x = array_pop($queue);
+            foreach (array_keys($nb[$x] ?? []) as $y) if (!isset($seen[$y])) { $seen[$y] = true; $queue[] = (string) $y; }
+        }
+        $out = [];
+        foreach ($units as $id => $_) if (!isset($owner[$id]) && !isset($seen[(string) $id])) $out[(string) $id] = true;
+        return $out;
+    }
+
     private static function touches(array $u, array $arcs, array $b): bool
     {
         foreach ($u['polys'] as $poly) foreach ($poly[0] ?? [] as $r) {
@@ -235,7 +269,8 @@ final class Render
         $id = 'gk-' . (int) $map['id'] . '-' . ++self::$count;
         $labelEdit = !empty($o['labelEdit']);
         $preview = !empty($o['preview']) || $labelEdit;
-        $action = $preview ? 'none' : (in_array($o['action'] ?? 'link', ['link', 'info', 'none'], true) ? (string) ($o['action'] ?? 'link') : 'link');
+        // live (Verwaltung, Reiter Live-Test): Vorschau-Farben, aber Klick-Verhalten wie im Block
+        $action = $preview && empty($o['live']) ? 'none' : (in_array($o['action'] ?? 'link', ['link', 'info', 'none'], true) ? (string) ($o['action'] ?? 'link') : 'link');
         $active = self::activeKey($regions, (string) ($o['mode'] ?? 'overview'), (string) ($o['highlight'] ?? ''));
         $title = trim((string) ($o['title'] ?? '')) ?: (string) $map['title'];
         $noun = Bases::unitNoun($map['base'], $map['level'], false);
@@ -243,8 +278,10 @@ final class Render
         $showList = !$labelEdit && (array_key_exists('list', $o) && $o['list'] !== null ? (bool) $o['list'] : (bool) $map['options']['list']);
         // Darstellung (seit 0.4.0): Hover-Effekt, Schatten, Farb-Preset – Standard wie bisher (keine zusätzliche Auszeichnung)
         $look = $map['options'];
-        $hover = $labelEdit ? 'none' : (string) ($look['hover'] ?? 'none');
+        $hover = (string) ($look['hover'] ?? 'none');   // seit 0.10.0 auch beim Bearbeiten der Namen (eine Karte wie auf der Website)
         $lift = $hover === 'lift';
+        // Namen nur beim Überfahren (seit 0.10.0): Gebiete und Namen tragen ihren Schlüssel, das Skript blendet ein
+        $namesHover = !empty($look['labels']) && ($look['names'] ?? 'always') === 'hover';
         $preset = (string) ($look['palette'] ?? 'default');
 
         $svg = '<svg class="gk-svg" viewBox="0 0 ' . $geo['w'] . ' ' . $geo['h'] . '" role="group" aria-labelledby="' . $id . '-t" focusable="false" xmlns="http://www.w3.org/2000/svg"'
@@ -269,7 +306,8 @@ final class Render
             $paint = $paints[$r['key']];
             $cls = 'gk-area ' . $paint['class'] . ($r['key'] === $active ? ' is-active' : '');
             // Hover „animiert“: Schlüssel und Pol (Mitte der Bewegung) für das Skript
-            $px = $lift && isset($geo['poles'][$r['key']]) ? ' data-gk-k="' . e($r['key']) . '" data-gk-pole="' . e($geo['poles'][$r['key']][0] . ' ' . $geo['poles'][$r['key']][1]) . '"' : '';
+            $px = $lift && isset($geo['poles'][$r['key']]) ? ' data-gk-k="' . e($r['key']) . '" data-gk-pole="' . e($geo['poles'][$r['key']][0] . ' ' . $geo['poles'][$r['key']][1]) . '"'
+                : ($namesHover ? ' data-gk-k="' . e($r['key']) . '"' : '');
             $path = '<path d="' . $d . '" fill-rule="evenodd"' . ($paint['fill'] ? ' fill="' . e($paint['fill']) . '"' : '') . '/>';
             $name = (string) $r['name'];
             $href = $action === 'link' && $r['link'] !== '' ? link_href($r['link']) : '';
@@ -283,13 +321,23 @@ final class Render
                 $svg .= '<g class="' . $cls . '"' . $px . $pv($paint) . ($labelEdit ? ' data-gk-key="' . e($r['key']) . '"' : '') . '><title>' . e($name) . '</title>' . $path . '</g>';
             }
         }
+        // einzeln eingefärbte Flächen (paint.u): über dem Gebiet, unter Grenzen und Beschriftungen; Dunkel-Wert wie bei eigenen Farben
+        $kitD = null;
+        foreach ((array) ($map['paint']['u'] ?? []) as $uid => $pu) {
+            $ud = (string) ($geo['units'][(string) $uid] ?? '');
+            if ($ud === '') continue;
+            $dark = $pu['d'] !== '' ? $pu['d'] : Colors::dark($pu['c'], $kitD ??= Preview::kit(true));
+            $pt = Colors::paint($pu['c'], $dark);
+            if ($pt['dark']) $pairs[] = [$pu['c'], $pt['dark']];
+            $svg .= '<g class="gk-upaint ' . $pt['class'] . '"' . $pv($pt) . ' aria-hidden="true"><path d="' . $ud . '" fill-rule="evenodd" fill="' . e($pu['c']) . '"/></g>';
+        }
         $svg .= '</g>';
         if ($map['options']['lines'] && $geo['lines'] !== '') $svg .= '<path class="gk-lines" d="' . $geo['lines'] . '" aria-hidden="true"/>';
         // Beschriftungen (Labels): je Gebiet an/aus, Text, Lage, Größe, Stil; Bestandskarten wie bisher
         $effs = Colors::assign($regions, (array) ($geo['neighbors'] ?? []), $preset);
         $layout = Labels::layout($map, $regions, $geo, $effs, $labelEdit, $labelEdit);
         $pole = ($map['options']['label_mode'] ?? 'legacy') === 'pole';
-        $svg .= Labels::svg($layout, $id, $pole, $active, $labelEdit, $lift);
+        $svg .= Labels::svg($layout, $id, $pole, $active, $labelEdit, $lift || $namesHover);
         $svg .= '</svg>';
         $darkTones = Labels::needsDarkTones($layout);
 
@@ -318,10 +366,14 @@ final class Render
         $pop = $action === 'info' ? '<div class="gk-pop" role="dialog" aria-modal="false" hidden data-gk-pop><button type="button" class="gk-pop__close" data-gk-close aria-label="' . e(lt('Schließen')) . '"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 3l10 10M13 3L3 13"/></svg></button><div class="gk-pop__body" data-gk-body></div></div>' : '';
 
         $help = $labelEdit ? '<p class="adm-sr" id="' . $id . '-labhelp">' . e(__('Ziehen oder Pfeiltasten verschieben die Beschriftung, Umschalt+Pfeil in großen Schritten.')) . '</p>' : '';
-        $shadow = !$labelEdit && !empty($look['shadow']);
+        $shadow = !empty($look['shadow']);
         $pillShadow = !empty($look['pill_shadow']);
         $fx = ($hover !== 'none' ? ' gk--hover-' . $hover : '') . ($shadow ? ' gk--shadow' : '') . ($pillShadow ? ' gk--pillshadow' : '');
-        return (($o['assets'] ?? true) ? self::assets($action === 'info' || $lift) . Colors::sheet($pairs, $palDark, $darkTones, $shadow || $pillShadow || $lift) : '')
+        // Linienstärken (seit 0.10.0): Klassen statt style-Attribut (CSP); Standard (7 bzw. 3) ohne Klasse – Bestandskarten unverändert
+        $ew = (int) ($look['edge'] ?? 7);
+        $lw = (int) ($look['lines_w'] ?? 3);
+        $fx .= ($ew !== 7 ? ' gk-ew-' . $ew : '') . ($lw !== 3 ? ' gk-lw-' . $lw : '') . ($namesHover ? ' gk--labhover' : '');
+        return (($o['assets'] ?? true) ? self::assets($action === 'info' || $lift || $namesHover) . Colors::sheet($pairs, $palDark, $darkTones, $shadow || $pillShadow || $lift) : '')
             . '<figure class="gk gk--' . e($map['level']) . ($active ? ' gk--focus' : '') . ($preview ? ' gk--preview' : '') . ($pole ? ' gk--lab2' : '') . ($labelEdit ? ' gk--labedit' : '') . $fx . '" id="' . $id . '" data-gk-action="' . e($action) . '">'
             . $empty . $help . '<div class="gk-map">' . $svg . $pop . '</div>'
             . '<figcaption class="gk-cap">' . $cap . '</figcaption></figure>';

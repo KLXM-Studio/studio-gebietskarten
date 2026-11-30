@@ -153,6 +153,16 @@ $svg = Render::svg(Repo::map(3));                                               
     <li><b>Weitere Grundlagen</b> (Welt, andere Länder) kommen in <code>Bases::all()</code> dazu – mit eigener Quelle, Lizenz und eigenem Vermerk.</li>
   </ul>
 
+  <h3 id="gebietskarten-editor">Editor (seit 0.10.0)</h3>
+  <p><code>views/admin/edit.php</code> mit Reitern (<code>#gebiete</code>, <code>#beschriftung</code>, <code>#darstellung</code>,
+    <code>#einstellungen</code>; alte Anker <code>#gk-…</code> führen zum passenden Reiter) und einer gemeinsamen Speicherleiste
+    (<code>assets/js/gebietskarten-admin.js</code>: Teile melden sich mit <code>bar.add(name, {save})</code> an und mit
+    <code>bar.dirty(name, bool)</code> als geändert; Einstellungen als Formular zuletzt). Ohne JavaScript stehen alle Abschnitte mit
+    eigenen Knöpfen untereinander. Zuordnen: Farbtöpfe (<code>radiogroup</code>), Klick und Malen über Pointer-Ereignisse, Pipette
+    (Umschalt), Freigeben (Alt), Verlauf je Geste. Datentabellen: <code>Bound::regionsOf($map, true)</code> liefert im Editor auch
+    Entwürfe; <code>POST …/eintrag</code> legt einen Eintrag als Entwurf an (<code>Entries::save</code>),
+    <code>POST …/eintrag/{id}/veroeffentlichen</code> veröffentlicht ihn (<code>Entries::setStatus</code>, Recht „Veröffentlichen“).</p>
+
   <h3 id="gebietskarten-mcp">MCP-Werkzeuge (<code>Mcp</code>, seit 0.9.0)</h3>
   <p>Über <code>Extension::mcpTool</code>: <code>list_area_maps</code>, <code>get_area_map</code>, <code>find_area_units</code> (Namen genau
     auflösen – mehrdeutige mit Kandidaten samt Kreis – oder Teilwortsuche), <code>create_area_map</code>, <code>save_area_region</code>

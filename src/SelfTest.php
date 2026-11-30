@@ -66,6 +66,7 @@ final class SelfTest
         self::labels();
         echo "Darstellung (Hover, Schatten, Pills, Töne der Akzentfarbe)\n";
         self::look();
+        self::paint();
         echo "Zuordnung per Klick in Einträge (Datentabelle)\n";
         self::entryAssign();
         echo "Nachladen (Prüfsumme)\n";
@@ -649,12 +650,37 @@ final class SelfTest
         }
     }
 
+    /** Eigene Farben (seit 0.10.0): bereinigt, je Fläche gezeichnet mit Dunkel-Wert, Gebiet ohne Farbfeld aus der Karte */
+    private static function paint(): void
+    {
+        $c = Repo::cleanPaint(['r' => ['e5' => ['c' => '#ABC'], 'x1' => ['c' => '#123456'], 'r2' => ['c' => 'rot']], 'u' => ['05170' => ['c' => '#112233', 'd' => '#445566'], 'abc' => ['c' => '#112233']]]);
+        self::t($c['r'] === ['e5' => ['c' => '#aabbcc', 'd' => '']] && $c['u'] === ['05170' => ['c' => '#112233', 'd' => '#445566']], 'Eigene Farben bereinigt (nur gültige Schlüssel und Farben)');
+        $mapId = 0;
+        try {
+            $mapId = Repo::saveMap(null, ['title' => 'Selbsttest Farben', 'level' => 'kreise', 'scope' => ['05'], 'options' => Repo::OPTIONS]);
+            Repo::saveRegion($mapId, null, ['name' => 'Niederrhein', 'units' => ['05170', '05154']]);
+            Repo::savePaint($mapId, ['u' => ['05154' => ['c' => '#1f78b4', 'd' => '']]]);
+            $m = (array) Repo::map($mapId);
+            $html = Render::html($m, ['assets' => false]);
+            self::t(str_contains($html, 'class="gk-upaint gk-c-own') && str_contains($html, 'fill="#1f78b4"'), 'Eingefärbte Fläche über dem Gebiet (eigene Farbe, Dunkel-Wert automatisch)');
+            self::t(!str_contains($html, 'style='), 'Eingefärbte Fläche ohne style-Attribut (CSP)');
+        } catch (\Throwable $e) {
+            self::t(false, 'Eigene Farben', $e->getMessage());
+        } finally {
+            if ($mapId) Repo::deleteMap($mapId);
+        }
+    }
+
     /** Darstellung (seit 0.4.0): Optionen, Hover-Effekte, Schatten, Pills, Töne der Akzentfarbe */
     private static function look(): void
     {
-        $o = Repo::look(Repo::OPTIONS, ['hover' => 'evil', 'shadow' => 'yes', 'pill_shadow' => '0', 'palette' => 'accent', 'label_style' => 'pill-dark', 'label_mode' => 'legacy', 'fit' => 'regions']);
+        $o = Repo::look(Repo::OPTIONS, ['hover' => 'evil', 'shadow' => 'yes', 'pill_shadow' => '0', 'palette' => 'accent', 'label_style' => 'pill-dark', 'label_mode' => 'legacy', 'fit' => 'regions', 'rest' => '0', 'lines' => '0']);
+        // seit 0.10.0 gehören Ausschnitt (fit) und Flächen ohne Gebiet (rest) zur Darstellung; label_mode, lines usw. weiter nicht
         self::t($o['hover'] === 'none' && $o['shadow'] === true && $o['pill_shadow'] === false && $o['palette'] === 'accent' && $o['label_style'] === 'pill-dark'
-            && $o['label_mode'] === 'pole' && $o['fit'] === 'scope', 'Darstellung bereinigt (unbekannte Werte → Standard, nur Optionen der Darstellung)');
+            && $o['label_mode'] === 'pole' && $o['fit'] === 'regions' && $o['rest'] === false && $o['lines'] === false
+            && Repo::look(Repo::OPTIONS, ['fit' => 'evil'])['fit'] === 'scope'
+            && Repo::look(Repo::OPTIONS, ['edge' => 99])['edge'] === 30 && Repo::look(Repo::OPTIONS, ['names' => 'evil'])['names'] === 'always'
+            && Repo::look(Repo::OPTIONS, ['namesmode' => 'hover'])['names'] === 'hover' && Repo::look(Repo::OPTIONS, ['namesmode' => 'none'])['labels'] === false, 'Darstellung bereinigt (unbekannte Werte → Standard, nur Optionen der Darstellung, Ausschnitt seit 0.10.0)');
         $css = (string) file_get_contents(Gebietskarten::dir() . '/assets/css/gebietskarten.css');
         $adm = (string) file_get_contents(Gebietskarten::dir() . '/assets/css/gebietskarten-admin.css');
         $ids = [];

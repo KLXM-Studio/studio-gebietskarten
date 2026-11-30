@@ -442,6 +442,9 @@ final class Labels
             if (!isset(self::SIZES[$sizeKey])) $sizeKey = 'm';
             $fs = self::SIZES[$sizeKey];
             [$bw, $bh] = $dims($fs);
+            // ganz im Bild halten (z. B. von Hand gesetzt auf der ganzen Karte, dann Ausschnitt „Nur die Gebiete“)
+            $pos = [round(max(min($bw / 2 + 2, $W / 2), min($W - $bw / 2 - 2, $pos[0])), 1), round(max(min($bh / 2 + 2, $H / 2), min($H - $bh / 2 - 2, $pos[1])), 1)];
+            if ($anchor) $anchor = [max(2.0, min($W - 2, $anchor[0])), max(2.0, min($H - 2, $anchor[1]))];
             // Telefon: gleiche oder nächstkleinere Größe in Telefon-Schrift, die ganz ins Gebiet passt – sonst ausblenden
             $phone = null;
             if (!$leader && !$legacy) {

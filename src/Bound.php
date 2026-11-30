@@ -61,14 +61,15 @@ final class Bound
      * Feld, noch nicht aufgelöst) und 'entry' (Eintrag) bei Tabellen.
      * @return list<array>
      */
-    public static function regionsOf(array $map): array
+    public static function regionsOf(array $map, bool $drafts = false): array
     {
         if (($map['source'] ?? 'own') !== 'table') return Repo::regions((int) $map['id']);
         $t = self::table($map);
         if (!$t) return [];
         $b = $map['binding'] + array_fill_keys(self::KEYS, '');
         $out = [];
-        foreach (Entries::query($t, ['status' => 'published', 'limit' => 500]) as $i => $e) {
+        // $drafts (Editor der Verwaltung): auch Entwürfe – dort lassen sich neue Gebiete vor dem Veröffentlichen zuordnen
+        foreach (Entries::query($t, ['status' => $drafts ? 'all' : 'published', 'limit' => 500]) as $i => $e) {
             $raw = $e[$b['units']] ?? '';
             $list = is_array($raw) ? array_map('strval', $raw) : preg_split('~[,;\n\r]+~', (string) $raw, -1, PREG_SPLIT_NO_EMPTY);
             $link = '';
@@ -77,8 +78,9 @@ final class Bound
             $out[] = [
                 'id' => (int) $e['id'], 'key' => 'e' . (int) $e['id'], 'map_id' => (int) $map['id'],
                 'name' => $b['name'] !== '' ? trim(strip_tags((string) ($e[$b['name']] ?? ''))) ?: Entries::title($t, $e) : Entries::title($t, $e),
-                'color' => $b['color'] !== '' ? Colors::clean((string) ($e[$b['color']] ?? '')) : '',
-                'color_dark' => ($b['color_dark'] ?? '') !== '' ? Colors::hex((string) ($e[$b['color_dark']] ?? '')) : '',
+                // Farbe: Feld des Eintrags, sonst eigene Farbe der Karte (paint.r, seit 0.10.0)
+                'color' => $b['color'] !== '' ? Colors::clean((string) ($e[$b['color']] ?? '')) : (string) ($map['paint']['r']['e' . (int) $e['id']]['c'] ?? ''),
+                'color_dark' => ($b['color_dark'] ?? '') !== '' ? Colors::hex((string) ($e[$b['color_dark']] ?? '')) : (string) ($map['paint']['r']['e' . (int) $e['id']]['d'] ?? ''),
                 'link' => $link,
                 'text' => $b['text'] !== '' ? Entries::html($t, $e, $b['text']) : '',
                 'media_id' => $b['image'] !== '' && (int) ($e[$b['image']] ?? 0) > 0 ? (int) $e[$b['image']] : null,
@@ -87,6 +89,7 @@ final class Bound
                 'site' => $b['site'] !== '' ? strtolower(trim((string) ($e[$b['site']] ?? ''))) : '',
                 'label_field' => ($b['label'] ?? '') !== '' && is_scalar($e[$b['label']] ?? null) ? Labels::cleanText((string) $e[$b['label']]) : '',
                 'sort' => $i, 'entry' => ['table' => $t['handle'], 'id' => (int) $e['id']],
+                'draft' => ($e['status'] ?? 'published') !== 'published',
             ];
         }
         return $out;

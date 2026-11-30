@@ -30,7 +30,7 @@
 .gk-map { position: relative; }
 .gk-svg { display: block; width: 100%; height: auto; max-height: 85vh; }
 .gk-rest { fill: var(--gk-rest); stroke: var(--gk-edge); stroke-width: .8; }
-.gk-area path { stroke: var(--gk-edge); stroke-width: 1.4; stroke-linejoin: round; transition: fill-opacity .15s, filter .15s; }
+.gk-area path { stroke: var(--gk-edge); stroke-width: var(--gk-ew, 1.4); stroke-linejoin: round; transition: fill-opacity .15s, filter .15s; }
 .gk-area:not(.gk-c-own) path { fill: var(--gk-c); }
 a.gk-area { cursor: pointer; outline: none; }
 a.gk-area:hover path { filter: brightness(.9) saturate(1.15); }
@@ -38,7 +38,7 @@ a.gk-area:focus-visible { outline: 3px solid var(--gk-focus); outline-offset: 3p
 a.gk-area:focus-visible path { stroke: var(--gk-focus); stroke-width: 4; stroke-dasharray: 8 4; }
 .gk-area.is-active path { stroke: var(--gk-ink); stroke-width: 2.5; }
 .gk--focus .gk-area:not(.is-active):not(:hover):not(:focus-visible) path { fill-opacity: var(--gk-dim); }
-.gk-lines { fill: none; stroke: var(--gk-edge); stroke-width: .6; stroke-opacity: .75; pointer-events: none; }
+.gk-lines { fill: none; stroke: var(--gk-edge); stroke-width: var(--gk-lw, .6); stroke-opacity: .75; pointer-events: none; }
 .gk-labels text {
   font: 700 18px/1 var(--kit-font, system-ui, sans-serif); fill: var(--gk-ink); stroke: var(--gk-bg); stroke-width: 4px;
   stroke-linejoin: round; paint-order: stroke; text-anchor: middle; dominant-baseline: central; pointer-events: none;
@@ -100,7 +100,7 @@ a.gk-area:focus-visible path { stroke: var(--gk-focus); stroke-width: 4; stroke-
 .gk-lift { pointer-events: none; }
 .gk-lift.is-up, .gk--hover-lift .gk-lk.is-up { transform: scale(var(--gk-lift)); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1), filter .3s ease-out; }
 .gk-lift.is-up { filter: drop-shadow(var(--gk-lift-shadow)); }
-.gk-liftarea path { stroke: var(--gk-edge); stroke-width: 1.4; stroke-linejoin: round; }
+.gk-liftarea path { stroke: var(--gk-edge); stroke-width: var(--gk-ew, 1.4); stroke-linejoin: round; }
 .gk-liftarea:not(.gk-c-own) path { fill: var(--gk-c); }
 .gk-liftarea.is-active path { stroke: var(--gk-ink); stroke-width: 2.5; }
 .gk-lift.is-focus .gk-liftarea path { stroke: var(--gk-focus); stroke-width: 4; stroke-dasharray: 8 4; }
@@ -183,3 +183,14 @@ a.gk-area:focus-visible path { stroke: var(--gk-focus); stroke-width: 4; stroke-
   .gk-area path, .gk--hover-subtle .gk-area path { transition: none; }
   .gk-lift, .gk-lift.is-up, .gk--hover-lift .gk-lk, .gk--hover-lift .gk-lk.is-up, .gk--hover-lift.gk--pillshadow .gk-lk .gk-pill__bg { transform: none; transition: none; }
 }
+/* einzeln eingefärbte Flächen (seit 0.10.0): über dem Gebiet, nicht anklickbar (Klick gilt dem Gebiet darunter) */
+.gk-upaint { pointer-events: none; }
+
+/* Linienstärken (seit 0.10.0, Aussehen → Linien): Rand der Gebiete gk-ew-N, Grenzen innerhalb gk-lw-N, je N × 0,2 px */
+.gk-ew-0{--gk-ew:0.0}.gk-ew-1{--gk-ew:0.2}.gk-ew-2{--gk-ew:0.4}.gk-ew-3{--gk-ew:0.6}.gk-ew-4{--gk-ew:0.8}.gk-ew-5{--gk-ew:1.0}.gk-ew-6{--gk-ew:1.2}.gk-ew-8{--gk-ew:1.6}.gk-ew-9{--gk-ew:1.8}.gk-ew-10{--gk-ew:2.0}.gk-ew-11{--gk-ew:2.2}.gk-ew-12{--gk-ew:2.4}.gk-ew-13{--gk-ew:2.6}.gk-ew-14{--gk-ew:2.8}.gk-ew-15{--gk-ew:3.0}.gk-ew-16{--gk-ew:3.2}.gk-ew-17{--gk-ew:3.4}.gk-ew-18{--gk-ew:3.6}.gk-ew-19{--gk-ew:3.8}.gk-ew-20{--gk-ew:4.0}.gk-ew-21{--gk-ew:4.2}.gk-ew-22{--gk-ew:4.4}.gk-ew-23{--gk-ew:4.6}.gk-ew-24{--gk-ew:4.8}.gk-ew-25{--gk-ew:5.0}.gk-ew-26{--gk-ew:5.2}.gk-ew-27{--gk-ew:5.4}.gk-ew-28{--gk-ew:5.6}.gk-ew-29{--gk-ew:5.8}.gk-ew-30{--gk-ew:6.0}
+.gk-lw-0{--gk-lw:0.0}.gk-lw-1{--gk-lw:0.2}.gk-lw-2{--gk-lw:0.4}.gk-lw-4{--gk-lw:0.8}.gk-lw-5{--gk-lw:1.0}.gk-lw-6{--gk-lw:1.2}.gk-lw-7{--gk-lw:1.4}.gk-lw-8{--gk-lw:1.6}.gk-lw-9{--gk-lw:1.8}.gk-lw-10{--gk-lw:2.0}.gk-lw-11{--gk-lw:2.2}.gk-lw-12{--gk-lw:2.4}.gk-lw-13{--gk-lw:2.6}.gk-lw-14{--gk-lw:2.8}.gk-lw-15{--gk-lw:3.0}.gk-lw-16{--gk-lw:3.2}.gk-lw-17{--gk-lw:3.4}.gk-lw-18{--gk-lw:3.6}.gk-lw-19{--gk-lw:3.8}.gk-lw-20{--gk-lw:4.0}.gk-lw-21{--gk-lw:4.2}.gk-lw-22{--gk-lw:4.4}.gk-lw-23{--gk-lw:4.6}.gk-lw-24{--gk-lw:4.8}.gk-lw-25{--gk-lw:5.0}.gk-lw-26{--gk-lw:5.2}.gk-lw-27{--gk-lw:5.4}.gk-lw-28{--gk-lw:5.6}.gk-lw-29{--gk-lw:5.8}.gk-lw-30{--gk-lw:6.0}
+/* Namen nur beim Überfahren (seit 0.10.0): ausgeblendet, bis Zeiger oder Fokus auf dem Gebiet liegt; Touch-Geräte ohne Hover: immer */
+.gk--labhover .gk-lk { opacity: 0; transition: opacity .15s ease-out; }
+.gk--labhover .gk-lk.is-show { opacity: 1; }
+@media (hover: none) { .gk--labhover .gk-lk { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .gk--labhover .gk-lk { transition: none; } }

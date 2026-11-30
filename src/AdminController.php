@@ -56,7 +56,8 @@ final class AdminController extends \Core\Http\Controllers\Admin\AdminController
     public function edit(Request $r, string $id): Response
     {
         $m = $this->mapOr404($id);
-        $regions = Bound::regionsOf($m);
+        // Editor: bei Datentabellen auch Entwürfe (neue Gebiete vor dem Veröffentlichen zuordnen); Vorschau wie auf der Website
+        $regions = Bound::regionsOf($m, true);
         $geo = Render::geometry($m, $regions, true);
         $table = $m['source'] === 'table' ? Bound::table($m) : null;
         $edit = (int) $r->str('gebiet');
@@ -72,7 +73,8 @@ final class AdminController extends \Core\Http\Controllers\Admin\AdminController
         }
         // Beschriftungen: Editor-Karte (verschiebbar) und je Gebiet, ob der Text hier änderbar ist (Datentabelle mit Feld „label“)
         $layout = [];
-        $labelBox = Render::html($m, ['labelEdit' => true, 'assets' => false, 'regions' => $regions], $layout);
+        $published = array_values(array_filter($regions, fn($x) => empty($x['draft'])));
+        $labelBox = Render::html($m, ['labelEdit' => true, 'assets' => false, 'regions' => $published], $layout);
         $textLock = [];
         if ($table && Labels::field($table, $m)) {
             foreach ($regions as $reg) if (($why = Labels::textReason($table, $m, $reg)) !== null) $textLock[$reg['key']] = $why;
@@ -81,7 +83,9 @@ final class AdminController extends \Core\Http\Controllers\Admin\AdminController
             'tables' => self::tableOptions(), 'preview' => Render::html($m, ['preview' => true, 'assets' => false]),
             'kitLight' => Preview::kit(false), 'kitDark' => Preview::kit(true), 'darkOn' => Preview::darkOn(),
             'assignReason' => $assignReason, 'locked' => $locked, 'labelBox' => $labelBox, 'labelInfo' => self::labelInfo($layout),
-            'labelBound' => $table && Labels::field($table, $m), 'textLock' => $textLock]);
+            'labelBound' => $table && Labels::field($table, $m), 'textLock' => $textLock, 'labelRegions' => $published,
+            'canCreate' => $table && \Core\Data\EntryEdit::canTable($table) && $assignReason === null,
+            'canPublish' => $table && can('data.publish', $table['handle'])]);
     }
 
     /** Angaben je Beschriftung für das Formular des Editors (Lage, Größe, Ton, Kontrast, Platz) */
@@ -105,6 +109,21 @@ final class AdminController extends \Core\Http\Controllers\Admin\AdminController
         $regions = Bound::regionsOf($m);
         $clean = Labels::cleanAll($r->post['labels'] ?? [], array_column($regions, 'key'));
         $draft = filter_var($r->post['draft'] ?? false, FILTER_VALIDATE_BOOL);
+        // Schalter „Namen in der Karte zeigen“ (seit 0.10.0 im Reiter Beschriftungen, Option labels)
+        $show = array_key_exists('show', (array) $r->post) ? filter_var($r->post['show'], FILTER_VALIDATE_BOOL) : null;
+        if ($show !== null) $m['options']['labels'] = $show;
+        // Reiter „Aussehen“ (seit 0.10.0): Ausschnitt, Flächen ohne Gebiet, Stil, Hover … im selben Entwurf bzw. Speichern
+        $look = is_array($r->post['options'] ?? null) ? $r->post['options'] : [];
+        if ($look) $m['options'] = Repo::look($m['options'], $look);
+        // noch nicht gespeicherte Farben aus dem Reiter „Farben“ (nur Vorschau): Gebiete und einzelne Flächen
+        $pd = is_array($r->post['paint'] ?? null) ? $r->post['paint'] : [];
+        if (isset($pd['palette']) && in_array($pd['palette'], Repo::ENUMS['palette'], true)) $m['options']['palette'] = (string) $pd['palette'];
+        foreach ((array) ($pd['units'] ?? []) as $u => $v) {
+            if (!preg_match('~^\d{2,12}$~', (string) $u)) continue;
+            if (is_array($v) && Colors::hex((string) ($v['c'] ?? '')) !== '') $m['paint']['u'][(string) $u] = ['c' => Colors::hex((string) $v['c']), 'd' => Colors::hex((string) ($v['d'] ?? ''))];
+            else unset($m['paint']['u'][(string) $u]);
+        }
+        $regionPaint = (array) ($pd['regions'] ?? []);
         $table = $m['source'] === 'table' ? Bound::table($m) : null;
         $bound = $table && Labels::field($table, $m);
         $texts = $bound && is_array($r->post['texts'] ?? null) ? array_map(fn($t) => is_scalar($t) ? (string) $t : '', $r->post['texts']) : [];
@@ -118,6 +137,7 @@ final class AdminController extends \Core\Http\Controllers\Admin\AdminController
                 $saved = $res['saved'];
             }
             Repo::saveLabels($m['id'], $clean);
+            if ($show !== null || $look) Repo::saveLook($m['id'], $look + ($show !== null ? ['labels' => $show] : []));
             $m = (array) Repo::map($m['id']);
             $regions = Bound::regionsOf($m);
         } else {
@@ -126,13 +146,28 @@ final class AdminController extends \Core\Http\Controllers\Admin\AdminController
                 if (array_key_exists($reg['key'], $texts) && Labels::textReason($table, $m, $reg) === null) $regions[$i]['label_field'] = Labels::cleanText($texts[$reg['key']]);
             }
         }
+        // noch nicht gespeicherte Zuordnung aus dem Reiter „Gebiete“ (nur Vorschau): je Gebiet die vollständige Liste der Flächen
+        foreach ((array) ($pd['assign'] ?? []) as $key => $list) {
+            foreach ($regions as $i => $reg) if ($reg['key'] === (string) $key) { $regions[$i]['units'] = Repo::unitList((array) $list); $regions[$i]['raw'] = []; }
+        }
+        if ($regionPaint) {
+            foreach ($regions as $i => $reg) {
+                $v = $regionPaint[$reg['key']] ?? null;
+                if (!is_array($v) || !array_key_exists('c', $v)) continue;
+                $c = Colors::clean((string) $v['c']);
+                $regions[$i]['color'] = $c;
+                $regions[$i]['color_dark'] = str_starts_with($c, '#') ? Colors::hex((string) ($v['d'] ?? '')) : '';
+            }
+        }
         $layout = [];
         $box = Render::html($m, ['labelEdit' => true, 'assets' => false, 'regions' => $regions], $layout);
         $msg = $draft ? '' : ($errors ? __('Beschriftungen gespeichert, nicht gespeichert: {list}', ['list' => implode(' · ', $errors)])
             : ($saved === 1 ? __('Beschriftungen gespeichert (1 Eintrag geändert).') : ($saved ? __('Beschriftungen gespeichert ({n} Einträge geändert).', ['n' => $saved]) : __('Beschriftungen gespeichert.'))));
-        return Response::json(['ok' => !$errors, 'message' => $msg, 'box' => $box, 'info' => (object) self::labelInfo($layout),
+        $live = in_array($r->post['live'] ?? '', ['link', 'info'], true)
+            ? Render::html($m, ['preview' => true, 'live' => true, 'action' => (string) $r->post['live'], 'assets' => false, 'regions' => $regions]) : null;
+        return Response::json(['ok' => !$errors, 'message' => $msg, 'box' => $box, 'live' => $live, 'info' => (object) self::labelInfo($layout),
             'texts' => (object) array_column(array_map(fn($x) => ['k' => $x['key'], 't' => Labels::text($x, (array) ($m['labels'][$x['key']] ?? []))], $regions), 't', 'k'),
-            'preview' => $draft ? null : Render::html($m, ['preview' => true, 'assets' => false])]);
+            'preview' => Render::html($m, ['preview' => true, 'assets' => false])]);
     }
 
     /**
@@ -184,7 +219,7 @@ final class AdminController extends \Core\Http\Controllers\Admin\AdminController
         $in['scope'] = (array) ($in['scope'] ?? []);
         $in['binding'] = (array) ($in['binding'] ?? []) + $m['binding'];
         Repo::saveMap($m['id'], $in);
-        return $this->to(Gebietskarten::ADMIN . '/' . $m['id'], 'success', __('Karte gespeichert.'));
+        return $this->to(Gebietskarten::ADMIN . '/' . $m['id'] . '#einstellungen', 'success', __('Karte gespeichert.'));
     }
 
     /**
@@ -199,9 +234,10 @@ final class AdminController extends \Core\Http\Controllers\Admin\AdminController
         foreach ((array) ($r->post['regions'] ?? $r->post['units'] ?? []) as $rid => $list) $by[(int) $rid] = Repo::unitList(is_array($list) ? $list : (string) $list);
         $json = $r->wantsJson() || str_contains((string) ($r->server['CONTENT_TYPE'] ?? ''), 'json');
         if ($m['source'] === 'table') {
-            $res = EntryAssign::save($m, $by);
+            $published = array_column(Bound::regionsOf($m), 'id');
+            $res = EntryAssign::save($m, $by, array_values(array_diff(array_keys($by), $published)));
             $m = (array) Repo::map($m['id']);
-            $geo = Render::geometry($m, Bound::regionsOf($m), true);
+            $geo = Render::geometry($m, Bound::regionsOf($m, true), true);
             $msg = $res['errors'] ? __('{n} Einträge gespeichert, nicht gespeichert: {list}', ['n' => $res['saved'], 'list' => implode(' · ', $res['errors'])])
                 : ($res['saved'] === 1 ? __('1 Eintrag gespeichert.') : __('{n} Einträge gespeichert.', ['n' => $res['saved']]));
             if ($json) return Response::json(['ok' => !$res['errors'], 'saved' => $res['saved'], 'errors' => array_values($res['errors']), 'message' => $msg,
@@ -232,6 +268,143 @@ final class AdminController extends \Core\Http\Controllers\Admin\AdminController
         if (!isset($in['units']) && $rid) $in['units'] = Repo::region($rid)['units'] ?? [];
         $new = Repo::saveRegion($m['id'], $rid ?: null, $in);
         return $this->to(Gebietskarten::ADMIN . '/' . $m['id'] . '?gebiet=' . $new . '#gk-gebiete', 'success', $rid ? __('Gebiet gespeichert.') : __('Gebiet angelegt.'));
+    }
+
+    /**
+     * Neues Gebiet einer Karte aus einer Datentabelle: Eintrag als Entwurf anlegen (Titel, auf Wunsch Farbe) – über die Mittel des
+     * Cores (Entries::save: Prüfung, Version, Ereignis). Hat die Tabelle weitere Pflichtfelder, führt der Hinweis zum Formular.
+     */
+    public function createEntry(Request $r, string $id): Response
+    {
+        $m = $this->mapOr404($id);
+        $t = $m['source'] === 'table' ? Bound::table($m) : null;
+        if (!$t || !\Core\Data\EntryEdit::canTable($t)) throw new HttpException(403);
+        $name = trim(strip_tags((string) ($r->post['name'] ?? '')));
+        $back = Gebietskarten::ADMIN . '/' . $m['id'];
+        if ($name === '') return $this->to($back . '#gebiete', 'error', __('Bitte einen Namen angeben.'));
+        $b = $m['binding'];
+        $tf = (string) ($t['settings']['title_field'] ?? '');
+        $field = $b['name'] !== '' ? $b['name'] : $tf;
+        if ($field === '') return $this->to($back . '#gebiete', 'error', __('Die Tabelle hat kein Titelfeld – bitte den Eintrag in der Datentabelle anlegen.'));
+        $in = [$field => $name, 'status' => 'draft'];
+        if ($tf !== '' && $tf !== $field) $in[$tf] = $name;
+        $color = Colors::hex((string) ($r->post['color'] ?? ''));
+        if ($color !== '' && $b['color'] !== '') $in[$b['color']] = $color;
+        [$eid, $errors] = \Core\Data\Entries::save($t, null, $in, __('Gebietskarte „{title}“: neues Gebiet', ['title' => $m['title']]));
+        if (!$eid || $errors) {
+            return $this->to($back . '#gebiete', 'error', __('Gebiet nicht angelegt: {list} Bitte den Eintrag in der Datentabelle anlegen.', ['list' => implode(' ', array_map('strval', (array) $errors))]));
+        }
+        return $this->to($back . '?gebiet=' . (int) $eid . '#gebiete', 'success', __('„{name}“ als Entwurf angelegt. Klicken Sie jetzt auf die Flächen und speichern Sie; veröffentlichen, sobald es fertig ist.', ['name' => $name]));
+    }
+
+    /** Entwurf eines Gebiets (Eintrag) veröffentlichen – Recht „Veröffentlichen“ der Tabelle, Core Entries::setStatus */
+    public function publishEntry(Request $r, string $id, string $eid): Response
+    {
+        $m = $this->mapOr404($id);
+        $t = $m['source'] === 'table' ? Bound::table($m) : null;
+        $e = $t ? \Core\Data\Entries::find($t, (int) $eid) : null;
+        if (!$t || !$e) throw new HttpException(404);
+        if (!can('data.publish', $t['handle']) || \Core\Data\EntryEdit::reason($t, $e) !== null) throw new HttpException(403);
+        \Core\Data\Entries::setStatus($t, [(int) $e['id']], 'published');
+        Render::flushCache();
+        \Core\PageCache::clear();
+        return $this->to(Gebietskarten::ADMIN . '/' . $m['id'] . '?gebiet=' . (int) $e['id'] . '#gebiete', 'success', __('„{name}“ ist veröffentlicht und erscheint auf der Karte.', ['name' => \Core\Data\Entries::title($t, $e)]));
+    }
+
+    /**
+     * Farben und Namen aus dem Editor (seit 0.10.0), JSON:
+     *   regions: {"r12"|"e5": {"c": "#rrggbb"|"", "d": "#rrggbb"|"", "name": "…"}} – Farbe leer = automatisch
+     *   units:   {"05170": {"c": "#rrggbb", "d": ""} | null} – einzelne Flächen, null = Farbe entfernen
+     * Eigene Karte: im Gebiet. Datentabelle mit Farbfeld: im Eintrag (Regeln des Cores); ohne Farbfeld: in der Karte (paint.r).
+     */
+    public function paint(Request $r, string $id): Response
+    {
+        $m = $this->mapOr404($id);
+        $palette = in_array($r->post['palette'] ?? '', Repo::ENUMS['palette'], true) ? (string) $r->post['palette'] : null;
+        // Vorschau (draft): wirksame Farben aller Gebiete und Flächen wie auf der Website – nichts wird gespeichert
+        if (filter_var($r->post['draft'] ?? false, FILTER_VALIDATE_BOOL)) {
+            return Response::json(['ok' => true] + self::effectiveColors($m, (array) ($r->post['regions'] ?? []), (array) ($r->post['units'] ?? []), $palette));
+        }
+        if ($palette !== null) Repo::saveLook($m['id'], ['palette' => $palette]);
+        $paint = $m['paint'];
+        $errors = [];
+        $t = $m['source'] === 'table' ? Bound::table($m) : null;
+        foreach ((array) ($r->post['regions'] ?? []) as $key => $v) {
+            if (!is_array($v) || !preg_match('~^([re])(\d+)$~', (string) $key, $k)) continue;
+            $c = Colors::hex((string) ($v['c'] ?? ''));
+            $tok = $c === '' ? Colors::clean((string) ($v['c'] ?? '')) : $c;   // Kit-Farbe (Token) oder Palette bleiben möglich
+            $d = $c !== '' ? Colors::hex((string) ($v['d'] ?? '')) : '';
+            if ($k[1] === 'r' && $m['source'] !== 'table') {
+                $reg = Repo::region((int) $k[2]);
+                if (!$reg || $reg['map_id'] !== $m['id']) continue;
+                $row = ['color' => $tok, 'color_dark' => $d, 'updated_at' => now()];
+                if (isset($v['name']) && trim((string) $v['name']) !== '') $row['name'] = mb_substr(trim((string) $v['name']), 0, 160);
+                app()->db->update(Repo::REGIONS, $row, 'id = ?', [$reg['id']]);
+            } elseif ($k[1] === 'e' && $t) {
+                $b = $m['binding'];
+                if ($b['color'] !== '') {
+                    $e = \Core\Data\Entries::find($t, (int) $k[2]);
+                    if (!$e) continue;
+                    if (($why = EntryAssign::reason($t, $e)) !== null) { $errors[] = \Core\Data\Entries::title($t, $e) . ': ' . $why; continue; }
+                    $in = [$b['color'] => $c, 'status' => $e['status']];
+                    if (($b['color_dark'] ?? '') !== '') $in[$b['color_dark']] = $d;
+                    [, $errs] = \Core\Data\Entries::save($t, (int) $e['id'], $in, __('Gebietskarte „{title}“: Farbe', ['title' => $m['title']]));
+                    if ($errs) $errors[] = \Core\Data\Entries::title($t, $e) . ': ' . implode(' ', array_map('strval', $errs));
+                } elseif ($c !== '') {
+                    $paint['r']['e' . (int) $k[2]] = ['c' => $c, 'd' => $d];
+                } else {
+                    unset($paint['r']['e' . (int) $k[2]]);
+                }
+            }
+        }
+        foreach ((array) ($r->post['units'] ?? []) as $u => $v) {
+            $u = (string) $u;
+            if (!preg_match('~^\d{2,12}$~', $u)) continue;
+            $c = is_array($v) ? Colors::hex((string) ($v['c'] ?? '')) : '';
+            if ($c === '') unset($paint['u'][$u]);
+            else $paint['u'][$u] = ['c' => $c, 'd' => Colors::hex((string) ($v['d'] ?? ''))];
+        }
+        Repo::savePaint($m['id'], $paint);
+        $m = (array) Repo::map($m['id']);
+        return Response::json(self::effectiveColors($m, [], [], null) + ['ok' => !$errors, 'message' => $errors ? __('Nicht gespeichert: {list}', ['list' => implode(' · ', $errors)]) : __('Farben gespeichert.'),
+            'paint' => $m['paint'], 'preview' => Render::html($m, ['preview' => true, 'assets' => false])]);
+    }
+
+    /**
+     * Wirksame Farben (Näherung wie Vorschau und Website): je Gebiet hell/dunkel nach Farbe des Gebiets, Palette und Nachbarn, je
+     * eingefärbter Fläche hell/dunkel. $over: geänderte Gebiete {key: {c, d}}, $units: geänderte Flächen {ags: {c, d}|null}.
+     * @return array{colors: array<string, array{l: string, d: string, auto: bool}>, units: array<string, array{l: string, d: string}>}
+     */
+    private static function effectiveColors(array $m, array $over, array $units, ?string $palette): array
+    {
+        $regions = Bound::regionsOf($m, true);
+        foreach ($regions as $i => $reg) {
+            if (!isset($over[$reg['key']]) || !is_array($over[$reg['key']])) continue;
+            $v = $over[$reg['key']];
+            if (array_key_exists('c', $v)) {
+                $c = Colors::clean((string) $v['c']);
+                $regions[$i]['color'] = $c;
+                $regions[$i]['color_dark'] = str_starts_with($c, '#') ? Colors::hex((string) ($v['d'] ?? '')) : '';
+            }
+        }
+        $kitL = Preview::kit(false);
+        $kitD = Preview::kit(true);
+        $effs = Colors::assign($regions, (array) (Render::geometry($m, $regions, true)['neighbors'] ?? []), $palette ?? (string) $m['options']['palette']);
+        $out = ['colors' => [], 'units' => []];
+        foreach ($regions as $reg) {
+            $eff = $effs[$reg['key']];
+            $out['colors'][$reg['key']] = ['l' => Colors::approx($eff, $kitL), 'd' => Colors::approxDark($eff, (string) $reg['color_dark'], $kitD), 'auto' => $reg['color'] === ''];
+        }
+        $paint = (array) ($m['paint']['u'] ?? []);
+        foreach ($units as $u => $v) {
+            if (!preg_match('~^\d{2,12}$~', (string) $u)) continue;
+            if (is_array($v) && Colors::hex((string) ($v['c'] ?? '')) !== '') $paint[(string) $u] = ['c' => Colors::hex((string) $v['c']), 'd' => Colors::hex((string) ($v['d'] ?? ''))];
+            else unset($paint[(string) $u]);
+        }
+        foreach ($paint as $u => $v) $out['units'][(string) $u] = ['l' => $v['c'], 'd' => $v['d'] !== '' ? $v['d'] : Colors::dark($v['c'], $kitD)];
+        $out['colors'] = (object) $out['colors'];
+        $out['units'] = (object) $out['units'];
+        return $out;
     }
 
     public function deleteRegion(Request $r, string $id, string $rid): Response

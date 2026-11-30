@@ -59,6 +59,14 @@
     requestAnimationFrame(() => { if (lifted.get(svg)?.layer === layer) { layer.classList.add('is-up'); lab?.classList.add('is-up'); } });
   };
   const areaOf = t => (t instanceof Element ? t.closest(AREA) : null);
+  // Namen nur beim Überfahren (gk--labhover, seit 0.10.0): Name des Gebiets einblenden, solange Zeiger oder Fokus darauf liegt
+  const NAMED = '.gk--labhover .gk-area[data-gk-k]';
+  const nameOf = a => a.ownerSVGElement?.querySelector(`.gk-lk[data-gk-k="${CSS.escape(a.dataset.gkK)}"]`);
+  const showName = (t, on) => { const a = t instanceof Element ? t.closest(NAMED) : null; if (a) nameOf(a)?.classList.toggle('is-show', on); };
+  document.addEventListener('pointerover', e => showName(e.target, true));
+  document.addEventListener('pointerout', e => { const a = e.target instanceof Element ? e.target.closest(NAMED) : null; if (a && !a.contains(e.relatedTarget)) showName(a, false); });
+  document.addEventListener('focusin', e => showName(e.target, true));
+  document.addEventListener('focusout', e => showName(e.target, false));
   document.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') { const a = areaOf(e.target); if (a) up(a, false); } });
   document.addEventListener('pointerout', e => {
     const a = areaOf(e.target);
@@ -133,5 +141,6 @@
 
   const run = () => document.querySelectorAll('.gk[data-gk-action="info"]').forEach(init);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+  document.addEventListener('gk:init', run);   // nachgeladene Karten (z. B. Live-Test der Verwaltung)
   document.addEventListener('cms:block-preview', run);
 })();

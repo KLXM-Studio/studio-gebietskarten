@@ -41,12 +41,29 @@ echo \Core\Theme::capture(__DIR__ . '/_head.php', ['h1' => $map['title'], 'flash
 $editorData = [
     'save' => url($adm . '/zuordnung'), 'sort' => url($adm . '/reihenfolge'), 'preview' => url($adm . '/vorschau'),
     'own' => $own, 'editable' => (bool) $editable,
-    'regions' => array_map(fn($r) => ['id' => $r['id'], 'key' => $r['key'], 'name' => $r['name'], 'color' => $color($r), 'locked' => $locked[(int) $r['id']] ?? null], $regions),
+    'regions' => array_map(fn($r) => ['id' => $r['id'], 'key' => $r['key'], 'name' => $r['name'], 'color' => $color($r), 'locked' => $locked[(int) $r['id']] ?? null, 'draft' => !empty($r['draft'])], $regions),
+    'total' => count($geo['units']),
+    'paintSave' => url($adm . '/farben'), 'paint' => (object) ($map['paint']['u'] ?? []),
+    'raw' => (object) array_column(array_map(fn($r) => ['k' => (string) $r['key'], 'v' => ['c' => (string) $r['color'], 'd' => (string) $r['color_dark']]], $regions), 'v', 'k'),
+    'swatches' => (object) array_combine($swKeys = array_map('strval', array_keys(array_diff_key(Colors::options(), ['' => 1, 'own' => 1]))), array_map(fn($k) => Colors::approx($k, $kitLight), $swKeys)),
+    // Arbeitskarte „Dunkel“: Dunkel-Werte der Gebiete (wie die Website) und der wählbaren Farben, Grundfarben des Kits im Dunkeln
+    'dark' => (object) array_column(array_map(fn($r) => ['k' => (string) $r['key'], 'v' => Colors::approxDark($effs[(string) $r['key']], (string) $r['color_dark'], $kitDark)], $regions), 'v', 'k'),
+    'swatchesDark' => (object) array_combine($swKeys, array_map(fn($k) => Colors::approxDark($k, '', $kitDark), $swKeys)),
+    'kitDark' => ['bg' => (string) ($kitDark['bg'] ?? '#16191d'), 'surface' => (string) ($kitDark['surface'] ?? '#22272d'), 'line' => (string) ($kitDark['line'] ?? '#3a4149')],
+    'tokens' => $own ? (object) array_diff_key(Colors::options(), ['own' => 1, '' => 1]) : (object) [],
+    'colorField' => !$own && $table && ($map['binding']['color'] ?? '') !== '' ? \Core\Data\Tables::label((array) \Core\Data\Tables::field($table, (string) $map['binding']['color'])) : null,
+    'canName' => $own,
     'owner' => (object) $geo['owner'], 'names' => (object) $geo['names'],
     't' => ['assigned' => __('{unit} → {region}'), 'released' => __('{unit} ist keinem Gebiet mehr zugeordnet'), 'saved' => __('Zuordnung gespeichert.'),
         'unsaved' => __('Nicht gespeicherte Änderungen'), 'error' => __('Speichern fehlgeschlagen.'), 'none' => __('kein Gebiet'), 'leave' => __('Änderungen verwerfen?'),
         'locked' => __('{unit} gehört zu „{region}“ – {reason}'), 'moved' => __('„{name}“ an Position {pos} von {n}'), 'sortError' => __('Reihenfolge nicht gespeichert.'),
-        'saving' => __('Wird gespeichert …')],
+        'saving' => __('Wird gespeichert …'), 'pick' => __('Gewählt: {region}'), 'free' => __('{n} {nouns} ohne Gebiet'), 'nouns' => $nouns,
+        'nothing' => __('Erst unter „Gebiete“ ein Gebiet wählen.'), 'undo' => __('Rückgängig: {n} Änderung(en)'), 'hits' => __('{n} Treffer auf der Karte markiert'),
+        'ownColor' => __('eigene Farbe'), 'autoColor' => __('automatisch'), 'remove' => __('entfernen'), 'removeColor' => __('Eigene Farbe von {unit} entfernen'),
+        'painted' => __('{unit} eingefärbt'), 'unpainted' => __('{unit}: eigene Farbe entfernt'),
+        'whereField' => __('Wird im Eintrag gespeichert (Feld „{field}“).'), 'whereMap' => __('Wird in der Karte gespeichert (die Tabelle hat kein Farbfeld).'),
+        'contrast' => __('Kontrast der Namen: {ratio}'), 'low' => __('unter 4,5:1'),
+        'zoomOn' => __('Zoomen an: Scrollrad, zwei Finger oder −/+; Ziehen verschiebt, Klick ordnet zu.'), 'zoomOff' => __('Zoomen aus: Ziehen malt wieder, der Ausschnitt bleibt.')],
 ];
 ?>
 <?php if ($geo['missing']): ?>
@@ -69,91 +86,141 @@ if ($nearMissing && (can('settings.edit') || can(G::PERM))): ?>
 </ul></div>
 <?php endif; ?>
 
+<div class="gk-tabs" role="tablist" aria-label="<?= e(__('Bereiche der Karte')) ?>" data-gk-tabs hidden>
+  <?php foreach (['gebiete' => [__('Gebiete'), 'map-trifold'], 'farben' => [__('Farben'), 'palette'], 'darstellung' => [__('Aussehen und Namen'), 'paint-brush'], 'test' => [__('Live-Test'), 'play'], 'einstellungen' => [__('Einstellungen'), 'gear-six']] as $tk => [$tl, $ti]): ?>
+  <button type="button" role="tab" id="gk-tab-<?= e($tk) ?>" aria-controls="<?= e($tk) ?>" aria-selected="false" tabindex="-1" data-gk-tab="<?= e($tk) ?>"><?= icon($ti) ?> <?= e($tl) ?></button>
+  <?php endforeach; ?>
+</div>
+
+<div class="gk-panel" id="gebiete" role="tabpanel" aria-labelledby="gk-tab-gebiete" data-gk-panel="gebiete">
 <div class="gk-ed" id="gk-gebiete">
   <section class="adm-card gk-ed__map" aria-labelledby="gk-ed-h">
-    <h2 id="gk-ed-h"><?= e($own ? __('Gebiete bilden') : __('Gebiete aus der Datentabelle')) ?></h2>
-    <?php if ($editable && $free): ?>
-    <div class="gk-ed__bar">
-      <div class="f gk-ed__active"><label for="gk-active"><?= e(__('Zuordnen zu')) ?></label>
-        <select id="gk-active" data-gk-active><?php foreach ($free as $r): ?><option value="<?= (int) $r['id'] ?>"<?= $pick === $r['id'] ? ' selected' : '' ?>><?= e($r['name']) ?></option><?php endforeach; ?></select></div>
-      <p class="adm-muted gk-ed__hint"><?= e(__('Klick auf eine Fläche ordnet sie dem gewählten Gebiet zu, ein zweiter Klick gibt sie wieder frei. Mit der Tastatur: Liste „{nouns}“ rechts.', ['nouns' => $nouns])) ?></p>
-      <button type="button" class="adm-btn adm-btn--primary" data-gk-save disabled><?= e(__('Zuordnung speichern')) ?></button>
-      <span class="gk-ed__status" data-gk-status role="status" aria-live="polite"></span>
+    <div class="gk-ed__head">
+      <h2 id="gk-ed-h"><?= e($own ? __('Gebiete bilden') : __('Gebiete aus der Datentabelle')) ?></h2>
     </div>
+    <?php ob_start(); // Arbeitskarte mit Werkzeugleiste – wandert zwischen den Reitern „Gebiete“ und „Farben“ (eine Karte, ein Stand) ?>
+    <div class="gk-mapblock" data-gk-mapblock>
+    <div class="gk-ed__head gk-mapbar">
+      <?php if ($editable && $free): ?>
+      <div class="gk-seg gk-seg--small" role="group" aria-label="<?= e(__('Ansicht der Arbeitskarte')) ?>">
+        <button type="button" data-gk-zoom="full" aria-pressed="true"><?= icon('corners-out') ?> <?= e(__('Ganze Karte')) ?></button>
+        <button type="button" data-gk-zoom="regions" aria-pressed="false"><?= icon('crop') ?> <?= e(__('Auf die Gebiete')) ?></button>
+      </div>
+      <div class="gk-seg gk-seg--small" role="group" aria-label="<?= e(__('Farbschema der Arbeitskarte')) ?>">
+        <button type="button" data-gk-wscheme="light" aria-pressed="true"><?= e(__('Hell')) ?></button>
+        <button type="button" data-gk-wscheme="dark" aria-pressed="false"><?= e(__('Dunkel')) ?></button>
+      </div>
+      <button type="button" class="adm-btn adm-btn--small gk-zoomtoggle" data-gk-zoomtoggle aria-pressed="false" title="<?= e(__('Zoomen mit Scrollrad, zwei Fingern oder −/+; Ziehen verschiebt die Karte, Klick ordnet weiter zu')) ?>"><?= icon('magnifying-glass-plus') ?> <?= e(__('Zoomen')) ?></button>
+      <span class="gk-zoomtools" data-gk-zoomtools hidden>
+        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-zstep="out" aria-label="<?= e(__('Herauszoomen')) ?>">−</button>
+        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-zstep="in" aria-label="<?= e(__('Hineinzoomen')) ?>">+</button>
+        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-zstep="fit"><?= e(__('Einpassen')) ?></button>
+      </span>
+      <div class="gk-ed__tools" role="group" aria-label="<?= e(__('Bearbeiten')) ?>">
+        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-undo disabled title="<?= e(__('Rückgängig (⌘Z / Strg+Z)')) ?>"><?= icon('arrow-u-up-left') ?> <span class="adm-sr"><?= e(__('Rückgängig')) ?></span></button>
+        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-redo disabled title="<?= e(__('Wiederholen (⇧⌘Z / Strg+Y)')) ?>"><?= icon('arrow-u-up-right') ?> <span class="adm-sr"><?= e(__('Wiederholen')) ?></span></button>
+      </div>
+      <?php endif; ?>
+    </div>
+    <?php $mapbar = ob_get_clean(); ?>
+    <?php if ($editable && $free): ?>
+    <p class="gk-ed__how" data-gk-how><?= icon('cursor') ?> <span><?= __('Unter „Gebiete“ ein <b>Gebiet wählen</b>, dann auf die Flächen klicken oder mit gedrückter Maustaste darüber malen. Klick auf eine Fläche des gewählten Gebiets gibt sie frei.') ?></span>
+      <span class="gk-ed__keys"><kbd>Alt</kbd>+<?= e(__('Klick')) ?> <?= e(__('freigeben')) ?> · <kbd>⇧</kbd>+<?= e(__('Klick')) ?> <?= e(__('Gebiet der Fläche wählen')) ?></span></p>
     <?php if (!$own): ?>
     <p class="adm-muted gk-ed__note"><?= icon('info') ?> <?= e(__('Speichern ändert das Feld „{field}“ der betroffenen Einträge – mit Version und Eintrag im Protokoll, wie beim Bearbeiten in der Datentabelle. Der Status der Einträge bleibt.', ['field' => $table ? \Core\Data\Tables::label((array) \Core\Data\Tables::field($table, (string) $map['binding']['units'])) : ''])) ?></p>
     <?php endif; ?>
     <?php elseif ($own): ?>
-    <p class="adm-muted"><?= e(__('Legen Sie zuerst ein Gebiet an (rechts).')) ?></p>
+    <p class="adm-muted"><?= e(__('Legen Sie zuerst unter „Gebiete“ ein Gebiet an – danach klicken Sie seine Flächen auf der Karte an.')) ?></p>
     <?php elseif ($table && $assignReason !== null): ?>
     <p class="adm-muted gk-ed__note"><?= icon('lock') ?> <?= e(__('Zuordnung per Klick nicht möglich: {reason} Die Flächen pflegen Sie dann in den Einträgen.', ['reason' => $assignReason])) ?></p>
     <?php elseif ($table && $regions): ?>
     <p class="adm-muted gk-ed__note"><?= icon('lock') ?> <?= e(__('Keinen der Einträge darf Ihre Rolle ändern.')) ?></p>
+    <?php elseif ($table): ?>
+    <p class="adm-muted"><?= e(__('Legen Sie unter „Gebiete“ ein Gebiet an – danach klicken Sie seine Flächen auf der Karte an.')) ?></p>
     <?php endif; ?>
-    <div class="gk-ed__canvas">
+    <div data-gk-mapslot="gebiete">
+    <?= $mapbar ?>
+    <div class="gk-ed__canvas" data-gk-canvas>
       <svg class="gk-edsvg<?= $editable && $free ? '' : ' is-readonly' ?>" viewBox="0 0 <?= (int) $geo['w'] ?> <?= (int) $geo['h'] ?>" aria-hidden="true" focusable="false" data-gk-svg>
         <?php foreach ($geo['units'] as $u => $d): $k = $geo['owner'][$u] ?? null; ?>
         <path d="<?= $d ?>" fill-rule="evenodd" data-u="<?= e($u) ?>" class="gk-u<?= $k ? '' : ' is-free' ?>"<?= $k && isset($byKey[$k]) ? ' style="fill:' . e($color($byKey[$k])) . '"' : '' ?>><title><?= e(($geo['names'][$u] ?? $u) . ' – ' . ($k && isset($byKey[$k]) ? $byKey[$k]['name'] : __('kein Gebiet'))) ?></title></path>
         <?php endforeach; ?>
       </svg>
+      <div class="gk-ed__tip" data-gk-tip hidden></div>
     </div>
-    <ul class="gk-ed__legend" aria-label="<?= e(__('Legende')) ?>" data-gk-legend>
-      <?php foreach ($regions as $r): ?><li data-id="<?= (int) $r['id'] ?>"><span class="gk-ed__sw" data-gk-sw="<?= (int) $r['id'] ?>" style="background:<?= e($color($r)) ?>"></span><?= e($r['name']) ?> <span class="adm-muted" data-gk-count="<?= (int) $r['id'] ?>">(<?= count($geo['unitsOf'][$r['key']] ?? []) ?>)</span></li><?php endforeach; ?>
-      <li><span class="gk-ed__sw is-free"></span><?= e(__('kein Gebiet')) ?></li>
-    </ul>
+    <p class="gk-ed__legend"><span class="gk-ed__sw is-free"></span><?= e(__('kein Gebiet')) ?> · <span class="gk-ed__sw is-changed"></span><?= e(__('geändert, noch nicht gespeichert')) ?> · <span data-gk-free-count><?= e(__('{n} {nouns} ohne Gebiet', ['n' => count($geo['units']) - count($geo['owner']), 'nouns' => $nouns])) ?></span></p>
+    </div>
+    </div>
   </section>
 
   <aside class="gk-ed__side">
-    <?php if ($own): ?>
     <section class="adm-card">
       <h2 id="gk-regions-h"><?= e(__('Gebiete')) ?></h2>
-      <?php if (count($regions) > 1): ?><p class="adm-muted f-help" id="gk-sort-help"><?= e(__('Reihenfolge: ziehen, mit den Pfeil-Knöpfen oder Alt+Pfeil auf/ab. Sie gilt für Liste und Legende auf der Website und für die automatischen Farben.')) ?></p><?php endif; ?>
-      <ol class="gk-ed__regions" data-gk-sort aria-labelledby="gk-regions-h"<?= count($regions) > 1 ? ' aria-describedby="gk-sort-help"' : '' ?>>
-        <?php foreach ($regions as $i => $r): ?>
-        <li class="gk-ed__reg" data-id="<?= (int) $r['id'] ?>"<?= count($regions) > 1 ? ' draggable="true"' : '' ?>>
-          <?php if (count($regions) > 1): ?><span class="gk-ed__grip" aria-hidden="true" title="<?= e(__('Ziehen zum Sortieren')) ?>"><?= icon('dots-six-vertical') ?></span><?php endif; ?>
-          <span class="gk-ed__sw" data-gk-sw="<?= (int) $r['id'] ?>" style="background:<?= e($color($r)) ?>"></span>
-          <span class="gk-ed__regname"><a href="<?= e(url($adm . '?gebiet=' . $r['id'] . '#gk-gebiet')) ?>" data-gk-reglink<?= $editRegion === $r['id'] ? ' aria-current="true"' : '' ?>><?= e($r['name']) ?></a>
-          <span class="adm-muted">· <?= e(__('{n} {nouns}', ['n' => count($geo['unitsOf'][$r['key']] ?? []), 'nouns' => $nouns])) ?></span></span>
-          <?php if (count($regions) > 1): ?>
-          <span class="gk-ed__move">
-            <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-move="-1" aria-label="<?= e(__('„{name}“ nach oben', ['name' => $r['name']])) ?>"<?= $i === 0 ? ' disabled' : '' ?>><?= icon('arrow-up') ?></button>
-            <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-move="1" aria-label="<?= e(__('„{name}“ nach unten', ['name' => $r['name']])) ?>"<?= $i === count($regions) - 1 ? ' disabled' : '' ?>><?= icon('arrow-down') ?></button>
+      <?php if (!$own && !$table): ?>
+      <p class="adm-muted"><?= e(__('Wählen Sie unter „Einstellungen“ eine Datentabelle und das Feld mit den Flächen.')) ?></p>
+      <?php else: ?>
+      <?php if (!$own): ?><p class="adm-muted f-help"><?= e(__('Jedes Gebiet ist ein Eintrag der Tabelle „{table}“. Auf der Website erscheinen nur veröffentlichte.', ['table' => $table['name']])) ?></p><?php endif; ?>
+      <?php if ($own && count($regions) > 1): ?><p class="adm-muted f-help" id="gk-sort-help"><?= e(__('Reihenfolge: ziehen, Pfeil-Knöpfe oder Alt+Pfeil. Sie gilt für Liste und Legende auf der Website und für die automatischen Farben.')) ?></p><?php endif; ?>
+      <ol class="gk-ed__regions" role="radiogroup" aria-labelledby="gk-regions-h"<?= $own ? ' data-gk-sort' : '' ?><?= $own && count($regions) > 1 ? ' aria-describedby="gk-sort-help"' : '' ?>>
+        <?php foreach ($regions as $i => $r): $lk = $locked[(int) $r['id']] ?? null; $cnt = count($geo['unitsOf'][$r['key']] ?? []); ?>
+        <li class="gk-ed__reg<?= $pick === $r['id'] || $editRegion === $r['id'] ? ' is-open' : '' ?>" data-id="<?= (int) $r['id'] ?>"<?= $own && count($regions) > 1 ? ' draggable="true"' : '' ?>>
+          <?php if ($own && count($regions) > 1): ?><span class="gk-ed__grip" aria-hidden="true" title="<?= e(__('Ziehen zum Sortieren')) ?>"><?= icon('dots-six-vertical') ?></span><?php endif; ?>
+          <label class="gk-pot"><input type="radio" name="gk-active" value="<?= (int) $r['id'] ?>" data-gk-pot<?= ($pick ?: ($free[0]['id'] ?? 0)) === $r['id'] ? ' checked' : '' ?><?= $lk || !$editable ? ' disabled' : '' ?>>
+            <span class="gk-ed__sw" data-gk-sw="<?= (int) $r['id'] ?>" style="background:<?= e($color($r)) ?>"></span>
+            <span class="gk-pot__name"><?= e($r['name']) ?></span>
+            <span class="gk-pot__n" data-gk-count="<?= (int) $r['id'] ?>"><?= $cnt ?></span></label>
+          <span class="gk-ed__acts">
+            <?php if (!empty($r['draft'])): ?><span class="adm-badge" title="<?= e(__('Entwurf – erscheint auf der Website erst nach dem Veröffentlichen')) ?>"><?= e(__('Entwurf')) ?></span>
+              <?php if ($canPublish && !$lk): ?><form method="post" action="<?= e(url($adm . '/eintrag/' . (int) $r['id'] . '/veroeffentlichen')) ?>" data-gk-publish><?= csrf_field() ?><button class="adm-btn adm-btn--small"><?= e(__('Veröffentlichen')) ?></button></form><?php endif; ?>
+            <?php endif; ?>
+            <?php if ($lk): ?><span class="gk-ed__lock" title="<?= e($lk) ?>"><?= icon('lock') ?><span class="adm-sr"><?= e($lk) ?></span></span><?php endif; ?>
+            <a class="adm-btn adm-btn--small adm-btn--ghost" href="<?= e($own ? url($adm . '?gebiet=' . $r['id'] . '#gk-gebiet') : \Core\Data\EntryEdit::adminUrl($table, ['id' => $r['id']])) ?>" title="<?= e($own ? __('Angaben bearbeiten') : __('Eintrag bearbeiten')) ?>"><?= icon('pencil-simple') ?><span class="adm-sr"><?= e(__('„{name}“ bearbeiten', ['name' => $r['name']])) ?></span></a>
+            <?php if ($own && count($regions) > 1): ?>
+            <span class="gk-ed__move">
+              <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-move="-1" aria-label="<?= e(__('„{name}“ nach oben', ['name' => $r['name']])) ?>"<?= $i === 0 ? ' disabled' : '' ?>><?= icon('arrow-up') ?></button>
+              <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-move="1" aria-label="<?= e(__('„{name}“ nach unten', ['name' => $r['name']])) ?>"<?= $i === count($regions) - 1 ? ' disabled' : '' ?>><?= icon('arrow-down') ?></button>
+            </span>
+            <?php endif; ?>
           </span>
-          <?php endif; ?>
         </li>
         <?php endforeach; ?>
       </ol>
       <span class="adm-sr" data-gk-sort-status role="status" aria-live="polite"></span>
-      <form method="post" action="<?= e(url($adm . '/gebiet')) ?>" class="gk-ed__new">
+      <?php if ($own): ?>
+      <form method="post" action="<?= e(url($adm . '/gebiet')) ?>" class="gk-ed__new" data-gk-new>
         <?= csrf_field() ?>
         <div class="f"><label for="gk-newname"><?= e(__('Neues Gebiet')) ?></label><input id="gk-newname" name="g[name]" maxlength="160" required placeholder="<?= e(__('Name, z. B. Region Nord')) ?>"></div>
         <button class="adm-btn adm-btn--small"><?= icon('plus') ?> <?= e(__('Anlegen')) ?></button>
       </form>
-    </section>
-    <?php else: ?>
-    <section class="adm-card">
-      <h2><?= e(__('Gebiete')) ?></h2>
-      <?php if (!$table): ?>
-      <p class="adm-muted"><?= e(__('Wählen Sie unten unter „Einstellungen der Karte“ eine Datentabelle und das Feld mit den Flächen.')) ?></p>
-      <?php else: ?>
-      <p class="adm-muted"><?= e(__('Ein veröffentlichter Eintrag der Tabelle „{table}“ = ein Gebiet. Die Flächen stehen im Feld „{field}“ (Schlüssel oder Namen, durch Komma getrennt).', ['table' => $table['name'], 'field' => $map['binding']['units'] ?: '–'])) ?></p>
-      <ol class="gk-ed__regions gk-ed__regions--table">
-        <?php foreach ($regions as $r): ?><li><span class="gk-ed__sw" style="background:<?= e($color($r)) ?>"></span><a href="<?= e(url('/admin/data/' . $table['handle'] . '/' . $r['id'])) ?>"><?= e($r['name']) ?></a> <span class="adm-muted">· <?= e(__('{n} {nouns}', ['n' => count($geo['unitsOf'][$r['key']] ?? []), 'nouns' => $nouns])) ?></span>
-          <?php if (isset($locked[(int) $r['id']])): ?><span class="gk-ed__lock"><?= icon('lock') ?> <?= e($locked[(int) $r['id']]) ?></span><?php endif; ?></li><?php endforeach; ?>
-      </ol>
-      <p class="adm-muted f-help"><?= e(__('Reihenfolge und Angaben je Gebiet pflegen Sie in der Datentabelle.')) ?></p>
+      <?php elseif ($canCreate): ?>
+      <form method="post" action="<?= e(url($adm . '/eintrag')) ?>" class="gk-ed__new" data-gk-new>
+        <?= csrf_field() ?>
+        <div class="f"><label for="gk-newname"><?= e(__('Neues Gebiet')) ?></label><input id="gk-newname" name="name" maxlength="160" required placeholder="<?= e(__('Name, z. B. Regionalgruppe Nord')) ?>"></div>
+        <?php if (($map['binding']['color'] ?? '') !== ''): ?><div class="f gk-ed__newcolor"><label for="gk-newcolor"><?= e(__('Farbe')) ?></label><input id="gk-newcolor" name="color" type="color" value="#5b8c5a"></div><?php endif; ?>
+        <button class="adm-btn adm-btn--small"><?= icon('plus') ?> <?= e(__('Anlegen')) ?></button>
+        <p class="f-help gk-ed__newhelp"><?= e(__('Legt einen Eintrag als Entwurf an. Weitere Angaben (Bild, Kontakt …) über „Eintrag bearbeiten“.')) ?></p>
+      </form>
       <?php endif; ?>
+      <?php endif; ?>
+    </section>
+    <?php if ($regions && ($own || $table)): ?>
+    <section class="adm-card gk-insp" data-gk-insp-g aria-labelledby="gk-insp-h">
+      <h2 id="gk-insp-h"><?= e(__('Gewähltes Gebiet')) ?>: <span data-gk-insp-title></span></h2>
+      <?php if ($own): ?>
+      <div class="f"><label for="gk-insp-name"><?= e(__('Name')) ?></label><input id="gk-insp-name" maxlength="160" data-gk-insp-name></div>
+      <?php endif; ?>
+      <p class="f-help"><?= __('Farben wählen Sie im Reiter <a href="#farben">Farben</a>.') ?></p>
+      <p class="gk-insp__more"><a data-gk-insp-more href="#"><?= icon('pencil-simple') ?> <?= e($own ? __('Weitere Angaben: Link, Infotext, Bild, Kontakt') : __('Eintrag bearbeiten: Link, Infotext, Bild, Kontakt')) ?></a></p>
     </section>
     <?php endif; ?>
     <?php if ($editable && $free): ?>
     <section class="adm-card gk-ed__units">
       <h2 id="gk-units-h"><?= e($nouns) ?></h2>
-      <div class="f"><label for="gk-q"><?= e(__('{noun} suchen', ['noun' => $noun])) ?></label><input id="gk-q" type="search" data-gk-q autocomplete="off" placeholder="<?= e(__('Name oder Schlüssel')) ?>"></div>
-      <p class="adm-muted f-help"><?= e(__('Häkchen = gehört zum gewählten Gebiet „Zuordnen zu“.')) ?></p>
+      <div class="f"><label for="gk-q"><?= e(__('{noun} suchen', ['noun' => $noun])) ?></label><input id="gk-q" type="search" data-gk-q autocomplete="off" placeholder="<?= e(__('Name oder Schlüssel – wird auf der Karte markiert')) ?>"></div>
+      <p class="adm-muted f-help" data-gk-list-help><?= e(__('Knopf gedrückt = gehört zum gewählten Gebiet. Rechts steht, wozu die Fläche jetzt gehört.')) ?></p>
       <ul class="gk-ed__ulist" aria-labelledby="gk-units-h" data-gk-list>
         <?php foreach ($geo['names'] as $u => $name): $k = $geo['owner'][$u] ?? null; $lk = $k && isset($byKey[$k]) && isset($locked[(int) $byKey[$k]['id']]); ?>
-        <li data-name="<?= e(mb_strtolower($name . ' ' . $u)) ?>"><label><input type="checkbox" data-u="<?= e((string) $u) ?>"<?= $lk ? ' disabled' : '' ?>> <span><?= e($name) ?></span> <span class="adm-muted gk-ed__own" data-own><?= $lk ? icon('lock') . ' ' : '' ?><?= e($k && isset($byKey[$k]) ? $byKey[$k]['name'] : '') ?></span></label></li>
+        <li data-name="<?= e(mb_strtolower($name . ' ' . $u)) ?>"><button type="button" class="gk-urow" data-u="<?= e((string) $u) ?>" aria-pressed="false"<?= $lk ? ' disabled' : '' ?>><span class="gk-urow__name"><?= e($name) ?></span> <span class="gk-urow__own" data-own><?= $lk ? icon('lock') . ' ' : '' ?><?= e($k && isset($byKey[$k]) ? $byKey[$k]['name'] : __('kein Gebiet')) ?></span></button></li>
         <?php endforeach; ?>
       </ul>
     </section>
@@ -164,13 +231,8 @@ if ($nearMissing && (can('settings.edit') || can(G::PERM))): ?>
 
 <?php if ($own && $editRegion && ($reg = $byKey['r' . $editRegion] ?? null)):
     $isOwn = $reg['color'] !== '' && $reg['color'][0] === '#';
+    // Name und Farbe stehen seit 0.10.0 nur im Seitenfeld „Gewähltes Gebiet“ (Reiter Gebiete) – hier die übrigen Angaben
     $fields = [
-        ['name' => 'name', 'label' => __('Name'), 'type' => 'text', 'required' => true, 'max' => 160, 'width' => 'half'],
-        ['name' => 'color', 'label' => __('Farbe'), 'type' => 'select', 'options' => Colors::options(), 'width' => 'half',
-            'help' => __('Design-Farben und Palette folgen dem Kit hell und dunkel; eigene Farben haben einen eigenen Wert im Dunkeln.')],
-        ['name' => 'own_color', 'label' => __('Eigene Farbe'), 'type' => 'color', 'width' => 'half', 'help' => __('Nur bei „Eigene Farbe …“.')],
-        ['name' => 'color_dark', 'label' => __('Eigene Farbe im Dunkeln (optional)'), 'type' => 'color', 'width' => 'half',
-            'help' => __('Leer = automatisch: zum dunklen Hintergrund des Kits passend und so dunkel, dass die Namen in der Karte mindestens 4,5:1 erreichen.')],
         ['name' => 'link', 'label' => __('Link (z. B. Seite des Gebiets)'), 'type' => 'link', 'width' => 'half'],
         ['name' => 'media_id', 'label' => __('Bild'), 'type' => 'media', 'width' => 'half'],
         ['name' => 'text', 'label' => __('Infotext'), 'type' => 'richtext'],
@@ -180,151 +242,264 @@ if ($nearMissing && (can('settings.edit') || can(G::PERM))): ?>
     $vals = ['name' => $reg['name'], 'color' => $isOwn ? 'own' : $reg['color'], 'own_color' => $isOwn ? strtoupper($reg['color']) : '',
         'color_dark' => $isOwn && $reg['color_dark'] !== '' ? strtoupper($reg['color_dark']) : '', 'link' => $reg['link'],
         'text' => $reg['text'], 'media_id' => $reg['media_id'], 'contact' => $reg['contact'], 'units' => implode(', ', $reg['units'])];
-    // Kontrast der Beschriftung (Namen in der Karte) auf der Fläche – hell und im Dunkeln
-    $effL = Colors::approx($effs[(string) $reg['key']], $kitLight);
-    $effD = Colors::approxDark($effs[(string) $reg['key']], (string) $reg['color_dark'], $kitDark);
-    $cL = Colors::labelContrast($effL, $kitLight);
-    $cD = Colors::labelContrast($effD, $kitDark);
-    $ratio = fn(float $c): string => fmt()->number($c, 1) . ':1';
 ?>
 <section class="adm-card" id="gk-gebiet">
-  <h2><?= e(__('Gebiet „{name}“', ['name' => $reg['name']])) ?></h2>
+  <h2><?= e(__('Weitere Angaben zu „{name}“', ['name' => $reg['name']])) ?></h2>
+  <p class="adm-muted"><?= e(__('Name und Farbe ändern Sie oben im Seitenfeld „Gewähltes Gebiet“.')) ?></p>
   <form method="post" action="<?= e(url($adm . '/gebiet')) ?>" novalidate>
     <?= csrf_field() ?><input type="hidden" name="g[id]" value="<?= (int) $reg['id'] ?>">
+    <input type="hidden" name="g[name]" value="<?= e($reg['name']) ?>"><input type="hidden" name="g[color]" value="<?= e($isOwn ? 'own' : $reg['color']) ?>">
+    <input type="hidden" name="g[own_color]" value="<?= e($isOwn ? $reg['color'] : '') ?>"><input type="hidden" name="g[color_dark]" value="<?= e($reg['color_dark']) ?>">
     <div class="adm-fields"><?= Fields::renderForm($fields, $vals, [], 'g') ?></div>
-    <div class="gk-ed__contrast" role="note">
-      <span class="gk-ed__cpair"><span class="gk-ed__sw" style="background:<?= e($effL) ?>"></span><?= e(__('Beschriftung hell: {ratio}', ['ratio' => $ratio($cL)])) ?><?php if ($cL < Colors::MIN_LABEL): ?> <span class="adm-badge adm-badge--warn"><?= icon('warning') ?> <?= e(__('unter 4,5:1')) ?></span><?php endif; ?></span>
-      <span class="gk-ed__cpair"><span class="gk-ed__sw" style="background:<?= e($effD) ?>"></span><?= e(__('im Dunkeln: {ratio}', ['ratio' => $ratio($cD)])) ?><?= $isOwn && $reg['color_dark'] === '' ? ' ' . e(__('(automatisch {color})', ['color' => strtoupper($effD)])) : '' ?><?php if ($cD < Colors::MIN_LABEL): ?> <span class="adm-badge adm-badge--warn"><?= icon('warning') ?> <?= e(__('unter 4,5:1')) ?></span><?php endif; ?></span>
-    </div>
-    <div class="adm-savebar"><button class="adm-btn adm-btn--primary"><?= e(__('Gebiet speichern')) ?></button></div>
+    <div class="adm-savebar"><button class="adm-btn adm-btn--primary"><?= e(__('Angaben speichern')) ?></button></div>
   </form>
   <form method="post" action="<?= e(url($adm . '/gebiet/' . (int) $reg['id'] . '/loeschen')) ?>" data-confirm="<?= e(__('Gebiet „{name}“ löschen? Seine Flächen sind danach keinem Gebiet zugeordnet.', ['name' => $reg['name']])) ?>">
     <?= csrf_field() ?><button class="adm-btn adm-btn--small adm-btn--ghost"><?= e(__('Gebiet löschen')) ?></button>
   </form>
 </section>
 <?php endif; ?>
+</div>
+
+<div class="gk-panel" id="farben" role="tabpanel" aria-labelledby="gk-tab-farben" data-gk-panel="farben">
+<div class="gk-ed">
+  <section class="adm-card gk-ed__map" aria-labelledby="gk-col-h">
+    <div class="gk-ed__head"><h2 id="gk-col-h"><?= e(__('Farben')) ?></h2></div>
+    <p class="gk-ed__how"><?= icon('palette') ?> <span><?= __('Klick auf ein Gebiet der Karte wählt es rechts aus. Mit <b>Flächen einfärben</b> färben Sie einzelne Flächen ein – Klick oder Malen, <kbd>Alt</kbd>+Klick entfernt die Farbe.') ?></span></p>
+    <div data-gk-mapslot="farben"></div>
+  </section>
+  <aside class="gk-ed__side">
+    <section class="adm-card gk-rule" aria-labelledby="gk-rule-h">
+      <h2 id="gk-rule-h"><?= e(__('Welche Farbe gilt?')) ?></h2>
+      <ol class="gk-rule__list">
+        <li><b><?= e(__('Eigene Farbe einer Fläche')) ?></b> – <?= e(__('geht immer vor (z. B. eine Stadt hervorheben).')) ?></li>
+        <li><b><?= e(__('Farbe des Gebiets')) ?></b> – <?= e(__('gilt für alle seine übrigen Flächen.')) ?></li>
+        <li><b><?= e(__('Automatisch')) ?></b> – <?= e(__('Gebiete ohne eigene Farbe bekommen eine Farbe der Palette; Nachbarn nie dieselbe.')) ?></li>
+      </ol>
+    </section>
+    <?php if ($regions && ($own || $table)): ?>
+    <section class="adm-card gk-insp gk-colors" data-gk-insp aria-labelledby="gk-cregs-h">
+      <h2 id="gk-cregs-h"><?= e(__('Farbe der Gebiete')) ?></h2>
+      <ul class="gk-cregs" role="radiogroup" aria-labelledby="gk-cregs-h" data-gk-cregs>
+        <?php foreach ($regions as $r): ?><li><button type="button" role="radio" aria-checked="false" data-gk-creg="<?= (int) $r['id'] ?>"><span class="gk-ed__sw" data-gk-sw="<?= (int) $r['id'] ?>" style="background:<?= e($color($r)) ?>"></span><span class="gk-cregs__name"><?= e($r['name']) ?></span><span class="gk-cregs__c" data-gk-cname="<?= (int) $r['id'] ?>"></span></button></li><?php endforeach; ?>
+      </ul>
+      <h3 class="gk-insp__h"><span data-gk-insp-title></span></h3>
+      <div class="f"><label for="gk-insp-color"><?= e(__('Farbe')) ?></label>
+        <div class="gk-insp__color">
+          <span class="gk-ed__sw gk-insp__sw" data-gk-insp-sw></span>
+          <span class="gk-insp__cname" data-gk-insp-cname></span>
+          <select id="gk-insp-color" data-gk-insp-color hidden>
+            <option value=""><?= e(__('Automatisch (Palette)')) ?></option>
+            <?php if ($own): foreach (array_diff_key(Colors::options(), ['own' => 1, '' => 1]) as $k => $l): ?><option value="<?= e((string) $k) ?>"><?= e($l) ?></option><?php endforeach; endif; ?>
+            <option value="own"><?= e(__('Eigene Farbe …')) ?></option>
+          </select>
+        </div>
+        <div class="gk-swpick" role="radiogroup" aria-label="<?= e(__('Farbe')) ?>" data-gk-swpick>
+          <button type="button" role="radio" aria-checked="false" data-v="" class="gk-swpick__auto" title="<?= e(__('Automatisch (Palette)')) ?>"><span><?= e(__('Auto')) ?></span><span class="adm-sr"><?= e(__('Automatisch (Palette)')) ?></span></button>
+          <?php if ($own): $gi = 0; foreach (array_diff_key(Colors::options(), ['own' => 1, '' => 1]) as $k => $l):
+              $grp = str_starts_with((string) $k, 'p') && ctype_digit(substr((string) $k, 1)) ? 'pal' : 'kit';
+              if ($grp === 'kit' && $gi === 0) { echo '<span class="gk-swpick__h">' . e(__('Farben des Kits')) . '</span>'; $gi = 1; }
+              if ($grp === 'pal' && $gi === 1) { echo '<span class="gk-swpick__h">' . e(__('Palette')) . '</span>'; $gi = 2; } ?><button type="button" role="radio" aria-checked="false" data-v="<?= e((string) $k) ?>" title="<?= e($l) ?>" style="background:<?= e(Colors::approx((string) $k, $kitLight)) ?>"><span class="adm-sr"><?= e($l) ?></span></button><?php endforeach; endif; ?>
+          <button type="button" role="radio" aria-checked="false" data-v="own" class="gk-swpick__own" title="<?= e(__('Eigene Farbe …')) ?>"><?= icon('eyedropper') ?><span class="adm-sr"><?= e(__('Eigene Farbe …')) ?></span></button>
+        </div></div>
+      <div class="gk-insp__own" data-gk-insp-own hidden>
+        <label class="gk-painttool__c"><?= e(__('hell')) ?> <input type="color" data-gk-insp-c></label>
+        <label class="gk-painttool__c"><?= e(__('im Dunkeln')) ?> <input type="color" data-gk-insp-d disabled> <span class="gk-lab-check"><input type="checkbox" data-gk-insp-dauto checked> <?= e(__('automatisch')) ?></span></label>
+      </div>
+      <p class="f-help" data-gk-insp-where></p>
+    </section>
+    <section class="adm-card" aria-labelledby="gk-pal-h">
+      <h2 id="gk-pal-h"><?= e(__('Automatische Farben')) ?></h2>
+      <div class="f"><label for="gk-palette"><?= e(__('Palette für Gebiete ohne eigene Farbe')) ?></label>
+        <select id="gk-palette" data-gk-palette><?php foreach (Colors::presetOptions() as $k => $l): ?><option value="<?= e($k) ?>"<?= $k === $map['options']['palette'] ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
+    </section>
+    <?php endif; ?>
+    <?php if ($editable): ?>
+    <section class="adm-card gk-upaints" aria-labelledby="gk-up-h">
+      <h2 id="gk-up-h"><?= e(__('Einzelne Flächen')) ?></h2>
+      <button type="button" class="adm-btn adm-btn--small gk-zoomtoggle" data-gk-painttoggle aria-pressed="false"><?= icon('paint-brush') ?> <?= e(__('Flächen einfärben')) ?></button>
+      <div class="gk-painttool" data-gk-painttool hidden>
+        <label class="gk-painttool__c"><?= e(__('Farbe')) ?> <input type="color" value="#d95f02" data-gk-paint-c></label>
+        <label class="gk-painttool__c"><?= e(__('im Dunkeln')) ?> <input type="color" value="#d95f02" data-gk-paint-d disabled> <span class="gk-lab-check"><input type="checkbox" data-gk-paint-dauto checked> <?= e(__('automatisch')) ?></span></label>
+      </div>
+      <ul class="gk-uplist" data-gk-uplist></ul>
+      <p class="adm-muted f-help" data-gk-upempty><?= e(__('Noch keine Fläche mit eigener Farbe.')) ?></p>
+    </section>
+    <?php endif; ?>
+  </aside>
+</div>
+</div>
 
 <?php
-// Beschriftungen: Text, Lage (Ziehen, Tastatur), Hinweislinie, Größe, Stil, Großbuchstaben je Gebiet – Lage und Gestaltung in der Karte,
-// Text bei Datentabellen mit Feld „label“ in den Einträgen
+// Aussehen (seit 0.10.0 ein Reiter): eine Karte für alles – Beschriftungen ziehen und je Gebiet einstellen, dazu Ausschnitt, Flächen
+// ohne Gebiet, Namen, Stil der Beschriftungen, Hover, Schatten, Farben. Jede Änderung zeichnet die Karte als Entwurf neu
+// (POST …/beschriftung mit labels, texts, show, options); „Wie auf der Website“ zeigt dieselbe Karte mit Hover-Effekt.
 $pole = $map['options']['label_mode'] === 'pole';
+$o = $map['options'];
 $labelData = [
     'save' => url($adm . '/beschriftung'), 'bound' => (bool) $labelBound, 'pole' => $pole,
     'labels' => (object) $map['labels'], 'info' => (object) $labelInfo,
     'regions' => array_values(array_map(fn($r) => ['key' => $r['key'], 'name' => $r['name'],
         'text' => $labelBound ? (string) ($r['label_field'] ?? '') : (string) ($map['labels'][$r['key']]['text'] ?? ''),
-        'textLock' => $textLock[$r['key']] ?? null, 'has' => isset($geo['unitsOf'][$r['key']]) && $geo['unitsOf'][$r['key']] !== []], $regions)),
-    'defaults' => ['show' => (bool) $map['options']['labels'], 'size' => $map['options']['label_size'], 'style' => $map['options']['label_style'], 'caps' => (bool) $map['options']['label_caps']],
+        'textLock' => $textLock[$r['key']] ?? null, 'has' => isset($geo['unitsOf'][$r['key']]) && $geo['unitsOf'][$r['key']] !== []], $labelRegions)),
+    'defaults' => ['show' => (bool) $o['labels'], 'size' => $o['label_size'], 'style' => $o['label_style'], 'caps' => (bool) $o['label_caps']],
     't' => ['auto' => __('automatisch'), 'manual' => __('von Hand gesetzt'), 'posAuto' => __('Lage: automatisch'), 'posManual' => __('Lage: von Hand gesetzt'),
         'contrastL' => __('Kontrast hell: {ratio}'), 'contrastD' => __('im Dunkeln: {ratio}'), 'low' => __('unter 4,5:1'),
         'tight' => __('Passt nicht ganz in das Gebiet – Kurzname, Zeilenumbruch, kleinere Schrift oder Hinweislinie.'),
         'phone' => __('Auf schmalen Bildschirmen ausgeblendet (zu wenig Platz).'), 'phoneLeader' => __('Mit Hinweislinie: auf schmalen Bildschirmen ausgeblendet.'),
-        'off' => __('Diese Beschriftung ist ausgeblendet.'), 'size' => __('Größe: {size}'), 'tone' => __('Schrift: {tone}'),
+        'off' => __('Dieser Name ist ausgeblendet – die Karte zeigt ihn nur hier blass zum Bearbeiten. Einblenden: „Name: zeigen“ oder oben „Namen der Gebiete zeigen“.'), 'size' => __('Größe: {size}'), 'tone' => __('Schrift: {tone}'),
         'toneD' => __('dunkel'), 'toneL' => __('hell'), 'toneKit' => __('Schrift des Kits'), 'toneTag' => __('Etikett'), 'tonePillL' => __('Pill hell'), 'tonePillD' => __('Pill dunkel'),
-        'moved' => __('„{name}“ verschoben'), 'saved' => __('Beschriftungen gespeichert.'), 'error' => __('Speichern fehlgeschlagen.'),
+        'moved' => __('„{name}“ verschoben'), 'saved' => __('Aussehen gespeichert.'), 'error' => __('Speichern fehlgeschlagen.'),
         'unsaved' => __('Nicht gespeicherte Änderungen'), 'saving' => __('Wird gespeichert …'), 'leave' => __('Änderungen verwerfen?'),
-        'textLocked' => __('Text aus dem Eintrag – hier nicht änderbar: {reason}'), 'noArea' => __('Gebiet ohne Flächen – keine Beschriftung.')],
+        'textLocked' => __('Text aus dem Eintrag – hier nicht änderbar: {reason}'), 'noArea' => __('Gebiet ohne Flächen – keine Beschriftung.'),
+        'linkTo' => __('Würde öffnen: {url}'), 'noLink' => __('Dieses Gebiet hat keinen Link.'),
+        'inherit' => __('Wie alle Gebiete: {value}'), 'own' => __('Eigene Einstellung'), 'reset' => __('zurücksetzen'),
+        'shown' => __('zeigen'), 'hidden' => __('ausgeblendet'), 'yes' => __('ja'), 'no' => __('nein')],
 ];
+$scheme = '<div class="gk-prev-switch" role="group" aria-label="' . e(__('Farbschema der Vorschau')) . '">'
+    . '<button type="button" class="adm-btn adm-btn--small adm-btn--primary" data-gk-scheme="light" aria-pressed="true">' . e(__('Hell')) . '</button>'
+    . '<button type="button" class="adm-btn adm-btn--small" data-gk-scheme="dark" aria-pressed="false">' . e(__('Dunkel')) . '</button></div>';
 ?>
-<section class="adm-card gk-lab-card" id="gk-beschriftung" aria-labelledby="gk-lab-h">
+<div class="gk-panel" id="darstellung" role="tabpanel" aria-labelledby="gk-tab-darstellung" data-gk-panel="darstellung">
+<section class="adm-card gk-look-card" id="gk-darstellung" aria-labelledby="gk-look-h">
+  <span id="gk-beschriftung"></span>
   <div class="gk-prev-head">
-    <h2 id="gk-lab-h"><?= e(__('Beschriftungen')) ?></h2>
-    <div class="gk-prev-switch" role="group" aria-label="<?= e(__('Farbschema der Vorschau')) ?>">
-      <button type="button" class="adm-btn adm-btn--small adm-btn--primary" data-gk-scheme="light" aria-pressed="true"><?= e(__('Hell')) ?></button>
-      <button type="button" class="adm-btn adm-btn--small" data-gk-scheme="dark" aria-pressed="false"><?= e(__('Dunkel')) ?></button>
-    </div>
+    <h2 id="gk-look-h"><?= e(__('Aussehen')) ?></h2>
+    <?= $scheme ?>
   </div>
-  <p class="adm-muted"><?= e(__('Ziehen Sie eine Beschriftung an ihren Platz oder wählen Sie sie mit Tab und verschieben Sie sie mit den Pfeiltasten (Umschalt+Pfeil: große Schritte). Klick auf ein Gebiet oder eine Beschriftung wählt es rechts aus – dort Text, Größe, Stil und Hinweislinie.')) ?></p>
+  <p class="adm-muted gk-look-lead"><?= e(__('Die Karte zeigt, was Besucher sehen – auch den Hover-Effekt beim Überfahren. Jede Änderung rechts wirkt sofort. Namen ziehen Sie an ihren Platz (oder Tab und Pfeiltasten); ein Klick auf ein Gebiet wählt es für „Gewähltes Gebiet“.')) ?>
+    <?php if (!$darkOn): ?><span data-gk-darknote hidden><?= e(__('Der Dunkelmodus ist für diese Website aus (Design) – Besucher sehen die Karte immer hell.')) ?></span><?php endif; ?></p>
   <?php if (!$pole): ?>
   <div class="adm-flash adm-flash--info gk-lab-legacy" role="note"><p><?= e(__('Diese Karte nutzt die bisherige Lage der Namen (vor Version 0.3.0), damit sie auf der Website unverändert bleibt. „Automatisch neu setzen“ verwendet die neue Berechnung (Mitte der größten freien Fläche des Gebiets), passt die Schriftgröße auf dem Telefon an und blendet dort Namen ohne Platz aus.')) ?></p></div>
   <?php endif; ?>
-  <div class="gk-lab-ed">
-    <div class="gk-prevbox gk-labbox" data-gk-preview data-gk-labbox data-light="<?= e(Preview::vars($kitLight)) ?>" data-dark="<?= e(Preview::vars($kitDark)) ?>" style="<?= e(Preview::vars($kitLight)) ?>"><?= $labelBox ?></div>
-    <div class="gk-lab-panel" data-gk-labpanel>
-      <div class="f"><label for="gk-lab-sel"><?= e(__('Gebiet')) ?></label>
-        <select id="gk-lab-sel" data-gk-lab-sel><?php foreach ($regions as $r): ?><option value="<?= e($r['key']) ?>"><?= e($r['name']) ?></option><?php endforeach; ?></select></div>
-      <div class="f"><label for="gk-lab-show"><?= e(__('Beschriftung')) ?></label>
-        <select id="gk-lab-show" data-gk-lab-f="show"><option value="" data-gk-inherit><?= e(__('wie Karte')) ?></option><option value="on"><?= e(__('zeigen')) ?></option><option value="off"><?= e(__('ausblenden')) ?></option></select></div>
-      <div class="f"><label for="gk-lab-text"><?= e(__('Text')) ?></label>
-        <textarea id="gk-lab-text" rows="2" maxlength="<?= Labels::MAX_TEXT ?>" data-gk-lab-f="text" aria-describedby="gk-lab-text-h"></textarea>
-        <p class="f-help" id="gk-lab-text-h"><?= e($labelBound ? __('Steht im Feld „{field}“ des Eintrags. Leer = Name. Neue Zeile mit Enter (höchstens 3).', ['field' => (string) $map['binding']['label']])
-            : __('Leer = Name des Gebiets. Für lange Namen einen Kurznamen oder einen Zeilenumbruch (Enter, höchstens 3 Zeilen).')) ?></p></div>
-      <div class="gk-lab-row">
-        <div class="f"><label for="gk-lab-size"><?= e(__('Schriftgröße')) ?></label>
-          <select id="gk-lab-size" data-gk-lab-f="size"><?php foreach (Labels::sizeOptions(true) as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
-        <div class="f"><label for="gk-lab-caps"><?= e(__('Großbuchstaben')) ?></label>
-          <select id="gk-lab-caps" data-gk-lab-f="caps"><option value=""><?= e(__('wie Karte')) ?></option><option value="on"><?= e(__('ja')) ?></option><option value="off"><?= e(__('nein')) ?></option></select></div>
-      </div>
-      <div class="f"><label for="gk-lab-style"><?= e(__('Stil')) ?></label>
-        <select id="gk-lab-style" data-gk-lab-f="style"><?php foreach (Labels::styleOptions(true) as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
-      <div class="f"><label class="gk-lab-check"><input type="checkbox" data-gk-lab-f="leader"> <?= e(__('Hinweislinie (Text außerhalb, Linie zum Ankerpunkt im Gebiet)')) ?></label>
-        <p class="f-help"><?= e(__('Für kleine Gebiete: Text und Ankerpunkt lassen sich getrennt verschieben.')) ?></p></div>
-      <div class="gk-lab-pos"><span data-gk-lab-pos></span>
-        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-lab-reset><?= icon('arrow-counter-clockwise') ?> <?= e(__('Lage zurücksetzen')) ?></button></div>
-      <div class="gk-lab-info" data-gk-lab-info role="status" aria-live="polite"></div>
-    </div>
-  </div>
-  <div class="gk-lab-save">
-    <button type="button" class="adm-btn adm-btn--primary" data-gk-lab-save disabled><?= e(__('Beschriftungen speichern')) ?></button>
-    <span class="gk-ed__status" data-gk-lab-status role="status" aria-live="polite"></span>
-  </div>
-  <form method="post" action="<?= e(url($adm . '/beschriftung/automatisch')) ?>" class="gk-lab-autoform" data-confirm="<?= e(__('Alle Beschriftungen automatisch neu setzen? Von Hand gesetzte Lagen und Ankerpunkte gehen verloren, eigene Texte und Stile bleiben.')) ?>">
-    <?= csrf_field() ?><button class="adm-btn adm-btn--small adm-btn--ghost"><?= icon('crosshair') ?> <?= e(__('Automatisch neu setzen')) ?></button>
-  </form>
-</section>
-<script type="application/json" id="gk-lab-data"><?= json_encode($labelData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
-
-<?php
-// Darstellung: Hover/Fokus, Schatten, automatische Farben, Beschriftungen (Größe, Stil, Großbuchstaben, Schatten der Pills) – jede
-// Änderung zeichnet die Vorschau sofort neu (Entwurf), auch Hover; gespeichert mit „Darstellung speichern“
-$o = $map['options'];
-$lookData = ['save' => url($adm . '/darstellung'),
-    't' => ['saved' => __('Darstellung gespeichert.'), 'error' => __('Speichern fehlgeschlagen.'), 'unsaved' => __('Nicht gespeicherte Änderungen'),
-        'saving' => __('Wird gespeichert …'), 'leave' => __('Änderungen verwerfen?')]];
-?>
-<section class="adm-card gk-prev-card" id="gk-darstellung" aria-labelledby="gk-look-h">
-  <div class="gk-prev-head">
-    <h2 id="gk-look-h"><?= e(__('Darstellung')) ?></h2>
-    <div class="gk-prev-switch" role="group" aria-label="<?= e(__('Farbschema der Vorschau')) ?>">
-      <button type="button" class="adm-btn adm-btn--small adm-btn--primary" data-gk-scheme="light" aria-pressed="true"><?= e(__('Hell')) ?></button>
-      <button type="button" class="adm-btn adm-btn--small" data-gk-scheme="dark" aria-pressed="false"><?= e(__('Dunkel')) ?></button>
-    </div>
-  </div>
-  <p class="adm-muted"><?= e(($kitLight['source'] ?? '') === 'kit'
-      ? __('So erscheint die Karte im Block „Gebietskarte“ – mit den Farben des Kits und den Design-Werten dieser Website. Fahren Sie mit der Maus über die Karte, um den Hover-Effekt zu sehen.')
-      : __('So erscheint die Karte im Block „Gebietskarte“ – mit den Grundfarben des Kits dieser Website. Fahren Sie mit der Maus über die Karte, um den Hover-Effekt zu sehen.')) ?>
-    <?php if (!$darkOn): ?><span data-gk-darknote hidden><?= e(__('Der Dunkelmodus ist für diese Website aus (Design) – Besucher sehen die Karte immer hell.')) ?></span><?php endif; ?></p>
   <div class="gk-look">
-    <div class="gk-prevbox" data-gk-preview data-light="<?= e(Preview::vars($kitLight)) ?>" data-dark="<?= e(Preview::vars($kitDark)) ?>" style="<?= e(Preview::vars($kitLight)) ?>"><?= $preview ?></div>
+    <div class="gk-look__map">
+      <div class="gk-prevbox gk-labbox" data-gk-preview data-gk-labbox data-light="<?= e(Preview::vars($kitLight)) ?>" data-dark="<?= e(Preview::vars($kitDark)) ?>" style="<?= e(Preview::vars($kitLight)) ?>"><?= $labelBox ?></div>
+    </div>
     <div class="gk-look__panel" data-gk-look>
-      <div class="f"><label for="gk-hover"><?= e(__('Hover- und Fokus-Effekt')) ?></label>
-        <select id="gk-hover" data-gk-look-f="hover" aria-describedby="gk-hover-h"><?php foreach (['none' => __('keiner'), 'subtle' => __('dezent – übrige Gebiete abdunkeln'), 'lift' => __('animiert – Gebiet hebt sich hervor')] as $k => $l): ?><option value="<?= e($k) ?>"<?= $k === $o['hover'] ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
-        <p class="f-help" id="gk-hover-h"><?= e(__('Gilt für Maus und Tastatur. Auf Touch-Geräten bleibt es beim Antippen; bei „Bewegung reduzieren“ zeigt „animiert“ nur einen ruhigen Schatten.')) ?></p></div>
-      <label class="gk-lab-check"><input type="checkbox" data-gk-look-f="shadow"<?= $o['shadow'] ? ' checked' : '' ?>> <?= e(__('Schatten unter der Karte')) ?></label>
-      <div class="f"><label for="gk-palette"><?= e(__('Automatische Farben')) ?></label>
-        <select id="gk-palette" data-gk-look-f="palette" aria-describedby="gk-palette-h"><?php foreach (Colors::presetOptions() as $k => $l): ?><option value="<?= e($k) ?>"<?= $k === $o['palette'] ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
-        <p class="f-help" id="gk-palette-h"><?= e(__('Für Gebiete mit Farbe „Automatisch“ (z. B. Datentabellen ohne Farbfeld). Nachbargebiete bekommen immer verschiedene Farben bzw. Töne.')) ?></p></div>
-      <fieldset class="gk-look__labels"><legend><?= e(__('Beschriftungen')) ?></legend>
-        <div class="f"><label for="gk-ls"><?= e(__('Schriftgröße')) ?></label>
-          <select id="gk-ls" data-gk-look-f="label_size"><?php foreach (Labels::sizeOptions() as $k => $l): ?><option value="<?= e($k) ?>"<?= $k === $o['label_size'] ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
-        <div class="f"><label for="gk-lst"><?= e(__('Stil')) ?></label>
-          <select id="gk-lst" data-gk-look-f="label_style" aria-describedby="gk-lst-h"><?php foreach (Labels::styleOptions() as $k => $l): ?><option value="<?= e($k) ?>"<?= $k === $o['label_style'] ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
-          <p class="f-help" id="gk-lst-h"><?= e(__('Je Gebiet abweichend im Abschnitt „Beschriftungen“.')) ?></p></div>
+      <fieldset class="gk-fit" aria-describedby="gk-fit-h"><legend><?= e(__('Ausschnitt')) ?></legend>
+        <div class="gk-seg">
+          <label><input type="radio" name="gk-fit" value="scope" data-gk-look-f="fit"<?= $o['fit'] !== 'regions' ? ' checked' : '' ?>><span><?= icon('globe') ?> <?= e(__('Ganze Karte')) ?></span></label>
+          <label><input type="radio" name="gk-fit" value="regions" data-gk-look-f="fit"<?= $o['fit'] === 'regions' ? ' checked' : '' ?>><span><?= icon('crop') ?> <?= e(__('Nur die Gebiete')) ?></span></label>
+        </div>
+        <p class="f-help" id="gk-fit-h"><?= e(__('„Nur die Gebiete“ schneidet die Karte auf die zugeordneten Flächen zu – z. B. ein paar Städte auf einer Deutschlandkarte.')) ?></p>
+        <?php $rm = $o['rest'] ? 'all' : (!empty($o['gaps']) ? 'gaps' : 'none'); ?>
+        <p class="gk-fit__sub" id="gk-rest-l"><?= e(__('Flächen ohne Gebiet (grau)')) ?></p>
+        <div class="gk-seg" role="radiogroup" aria-labelledby="gk-rest-l">
+          <label><input type="radio" name="gk-restmode" value="all" data-gk-look-f="restmode"<?= $rm === 'all' ? ' checked' : '' ?>><span><?= e(__('Alle')) ?></span></label>
+          <label><input type="radio" name="gk-restmode" value="gaps" data-gk-look-f="restmode"<?= $rm === 'gaps' ? ' checked' : '' ?>><span><?= e(__('Nur dazwischen')) ?></span></label>
+          <label><input type="radio" name="gk-restmode" value="none" data-gk-look-f="restmode"<?= $rm === 'none' ? ' checked' : '' ?>><span><?= e(__('Keine')) ?></span></label>
+        </div>
+        <p class="f-help"><?= e(__('„Nur dazwischen“ zeigt nur graue Flächen, die ringsum von der Auswahl umschlossen sind – Lücken bleiben sichtbar, der Rest fällt weg.')) ?></p>
+      </fieldset>
+
+      <fieldset class="gk-fit gk-lines-set"><legend><?= e(__('Linien')) ?></legend>
+        <?php $ew = (int) $o['edge']; $lw = (int) $o['lines_w']; $fmtPx = fn(int $n): string => str_replace('.', ',', (string) round($n * 0.2, 1)); ?>
+        <div class="gk-range">
+          <label for="gk-edge"><?= e(__('Rand der Gebiete')) ?></label>
+          <input type="range" id="gk-edge" min="0" max="30" step="1" value="<?= $ew ?>" data-gk-look-f="edge" aria-describedby="gk-edge-h">
+          <span class="gk-range__num"><input type="number" min="0" max="6" step="0.2" value="<?= e(str_replace(',', '.', $fmtPx($ew))) ?>" data-gk-num-for="gk-edge" aria-label="<?= e(__('Rand der Gebiete in Pixeln')) ?>"> px</span>
+          <p class="f-help" id="gk-edge-h"><?= e(__('Linie um jedes Gebiet (Standard 1,4 px, 0 = ohne Rand).')) ?></p>
+        </div>
+        <label class="gk-lab-check gk-switch"><input type="checkbox" role="switch" data-gk-look-f="lines"<?= $o['lines'] ? ' checked' : '' ?>> <?= e(__('Grenzen innerhalb der Gebiete zeigen')) ?></label>
+        <div class="gk-range" data-gk-lines-w>
+          <label for="gk-lw"><?= e(__('Stärke der Grenzen innerhalb')) ?></label>
+          <input type="range" id="gk-lw" min="0" max="30" step="1" value="<?= $lw ?>" data-gk-look-f="lines_w" aria-describedby="gk-lw-h">
+          <span class="gk-range__num"><input type="number" min="0" max="6" step="0.2" value="<?= e(str_replace(',', '.', $fmtPx($lw))) ?>" data-gk-num-for="gk-lw" aria-label="<?= e(__('Stärke der Grenzen innerhalb in Pixeln')) ?>"> px</span>
+          <p class="f-help" id="gk-lw-h"><?= e(__('Feine Linien zwischen den Flächen eines Gebiets (Standard 0,6 px).')) ?></p>
+        </div>
+      </fieldset>
+
+      <fieldset class="gk-fit"><legend><?= e(__('Namen in der Karte')) ?></legend>
+        <?php $nm = !$o['labels'] ? 'none' : (($o['names'] ?? 'always') === 'hover' ? 'hover' : 'always'); ?>
+        <div class="gk-seg" role="radiogroup" aria-label="<?= e(__('Namen der Gebiete')) ?>" data-gk-names>
+          <label><input type="radio" name="gk-names" value="always" data-gk-look-f="namesmode"<?= $nm === 'always' ? ' checked' : '' ?>><span><?= e(__('Immer')) ?></span></label>
+          <label><input type="radio" name="gk-names" value="hover" data-gk-look-f="namesmode"<?= $nm === 'hover' ? ' checked' : '' ?>><span><?= e(__('Beim Überfahren')) ?></span></label>
+          <label><input type="radio" name="gk-names" value="none" data-gk-look-f="namesmode"<?= $nm === 'none' ? ' checked' : '' ?>><span><?= e(__('Nie')) ?></span></label>
+        </div>
+        <p class="f-help"><?= e(__('„Beim Überfahren“ zeigt den Namen eines Gebiets nur, solange die Maus darauf zeigt oder es per Tastatur angesteuert ist; auf Touch-Geräten immer. Hier stehen alle Namen zum Verschieben – das echte Verhalten zeigt der Reiter „Live-Test“.')) ?></p>
+        <div class="gk-lab-row">
+          <div class="f"><label for="gk-ls"><?= e(__('Schriftgröße')) ?></label>
+            <select id="gk-ls" data-gk-look-f="label_size"><?php foreach (Labels::sizeOptions() as $k => $l): ?><option value="<?= e($k) ?>"<?= $k === $o['label_size'] ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
+          <div class="f"><label for="gk-lst"><?= e(__('Stil')) ?></label>
+            <select id="gk-lst" data-gk-look-f="label_style"><?php foreach (Labels::styleOptions() as $k => $l): ?><option value="<?= e($k) ?>"<?= $k === $o['label_style'] ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
+        </div>
         <label class="gk-lab-check"><input type="checkbox" data-gk-look-f="label_caps"<?= $o['label_caps'] ? ' checked' : '' ?>> <?= e(__('Großbuchstaben')) ?></label>
         <label class="gk-lab-check"><input type="checkbox" data-gk-look-f="pill_shadow"<?= $o['pill_shadow'] ? ' checked' : '' ?>> <?= e(__('Schatten unter Pill-Beschriftungen')) ?></label>
+        <label class="gk-lab-check gk-switch"><input type="checkbox" role="switch" data-gk-look-f="list"<?= $o['list'] ? ' checked' : '' ?>> <?= e(__('Liste der Gebiete unter der Karte zeigen (sonst nur für Screenreader)')) ?></label>
+        <form method="post" action="<?= e(url($adm . '/beschriftung/automatisch')) ?>" class="gk-lab-autoform" data-confirm="<?= e(__('Alle Beschriftungen automatisch neu setzen? Von Hand gesetzte Lagen und Ankerpunkte gehen verloren, eigene Texte und Stile bleiben.')) ?>">
+          <?= csrf_field() ?><button class="adm-btn adm-btn--small adm-btn--ghost"><?= icon('crosshair') ?> <?= e(__('Lage aller Namen automatisch neu setzen')) ?></button>
+        </form>
       </fieldset>
-      <div class="gk-lab-save">
-        <button type="button" class="adm-btn adm-btn--primary" data-gk-look-save disabled><?= e(__('Darstellung speichern')) ?></button>
-        <span class="gk-ed__status" data-gk-look-status role="status" aria-live="polite"></span>
+
+      <fieldset class="gk-fit gk-lab-panel" data-gk-labpanel><legend><?= e(__('Gewähltes Gebiet')) ?></legend>
+        <div class="f"><label for="gk-lab-sel" class="adm-sr"><?= e(__('Gebiet')) ?></label>
+          <select id="gk-lab-sel" data-gk-lab-sel><?php foreach ($labelRegions as $r): ?><option value="<?= e($r['key']) ?>"><?= e($r['name']) ?></option><?php endforeach; ?></select></div>
+        <div class="f"><label for="gk-lab-show"><?= e(__('Name')) ?></label>
+          <select id="gk-lab-show" data-gk-lab-f="show"><option value="" data-gk-inherit><?= e(__('wie alle Gebiete')) ?></option><option value="on"><?= e(__('zeigen')) ?></option><option value="off"><?= e(__('ausblenden')) ?></option></select></div>
+        <div class="f"><label for="gk-lab-text"><?= e(__('Text')) ?></label>
+          <textarea id="gk-lab-text" rows="2" maxlength="<?= Labels::MAX_TEXT ?>" data-gk-lab-f="text" aria-describedby="gk-lab-text-h"></textarea>
+          <p class="f-help" id="gk-lab-text-h"><?= e($labelBound ? __('Steht im Feld „{field}“ des Eintrags. Leer = Name. Neue Zeile mit Enter (höchstens 3).', ['field' => (string) $map['binding']['label']])
+              : __('Leer = Name des Gebiets. Für lange Namen einen Kurznamen oder einen Zeilenumbruch (Enter, höchstens 3 Zeilen).')) ?></p></div>
+        <div class="gk-lab-row">
+          <div class="f"><label for="gk-lab-size"><?= e(__('Schriftgröße')) ?></label>
+            <select id="gk-lab-size" data-gk-lab-f="size"><?php foreach (Labels::sizeOptions(true) as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
+          <div class="f"><label for="gk-lab-caps"><?= e(__('Großbuchstaben')) ?></label>
+            <select id="gk-lab-caps" data-gk-lab-f="caps"><option value=""><?= e(__('wie alle Gebiete')) ?></option><option value="on"><?= e(__('ja')) ?></option><option value="off"><?= e(__('nein')) ?></option></select></div>
+        </div>
+        <div class="f"><label for="gk-lab-style"><?= e(__('Stil')) ?></label>
+          <select id="gk-lab-style" data-gk-lab-f="style"><?php foreach (Labels::styleOptions(true) as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
+        <div class="f"><label class="gk-lab-check"><input type="checkbox" data-gk-lab-f="leader"> <?= e(__('Hinweislinie (Text außerhalb, Linie zum Ankerpunkt im Gebiet)')) ?></label>
+          <p class="f-help"><?= e(__('Für kleine Gebiete: Text und Ankerpunkt lassen sich getrennt verschieben.')) ?></p></div>
+        <div class="gk-lab-pos"><span data-gk-lab-pos></span>
+          <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-lab-reset><?= icon('arrow-counter-clockwise') ?> <?= e(__('Lage zurücksetzen')) ?></button></div>
+        <div class="gk-lab-info" data-gk-lab-info role="status" aria-live="polite"></div>
+      </fieldset>
+
+      <fieldset class="gk-fit"><legend><?= e(__('Wirkung')) ?></legend>
+        <p class="f-help"><?= __('Alle Farben – Gebiete, einzelne Flächen, automatische Palette – stellen Sie im Reiter <a href="#farben">Farben</a> ein.') ?></p>
+        <div class="f"><label for="gk-hover"><?= e(__('Hover- und Fokus-Effekt')) ?></label>
+          <select id="gk-hover" data-gk-look-f="hover" aria-describedby="gk-hover-h"><?php foreach (['none' => __('keiner'), 'subtle' => __('dezent – übrige Gebiete abdunkeln'), 'lift' => __('animiert – Gebiet hebt sich hervor')] as $k => $l): ?><option value="<?= e($k) ?>"<?= $k === $o['hover'] ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
+          <p class="f-help" id="gk-hover-h"><?= e(__('Fahren Sie mit der Maus über ein Gebiet der Karte. Gilt für Maus und Tastatur; bei „Bewegung reduzieren“ zeigt „animiert“ nur einen ruhigen Schatten.')) ?></p>
+          <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-gk-hover-demo><?= icon('play') ?> <?= e(__('Effekt zeigen')) ?></button></div>
+        <label class="gk-lab-check"><input type="checkbox" data-gk-look-f="shadow"<?= $o['shadow'] ? ' checked' : '' ?>> <?= e(__('Schatten unter der Karte')) ?></label>
+      </fieldset>
+      <div class="gk-lab-save gk-solo-save">
+        <button type="button" class="adm-btn adm-btn--primary" data-gk-lab-save disabled><?= e(__('Aussehen speichern')) ?></button>
+        <span class="gk-ed__status" data-gk-lab-status role="status" aria-live="polite"></span>
       </div>
     </div>
   </div>
 </section>
-<script type="application/json" id="gk-look-data"><?= json_encode($lookData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+</div>
+<script type="application/json" id="gk-lab-data"><?= json_encode($labelData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 
+<div class="gk-panel" id="test" role="tabpanel" aria-labelledby="gk-tab-test" data-gk-panel="test">
+<section class="adm-card gk-test" aria-labelledby="gk-test-h">
+  <div class="gk-prev-head">
+    <h2 id="gk-test-h"><?= e(__('Live-Test')) ?></h2>
+    <div class="gk-seg gk-seg--small" role="group" aria-label="<?= e(__('Breite')) ?>">
+      <button type="button" data-gk-tw="full" aria-pressed="true"><?= e(__('Desktop')) ?></button>
+      <button type="button" data-gk-tw="768" aria-pressed="false"><?= e(__('Tablet')) ?></button>
+      <button type="button" data-gk-tw="390" aria-pressed="false"><?= e(__('Telefon')) ?></button>
+    </div>
+    <div class="gk-seg gk-seg--small" role="group" aria-label="<?= e(__('Klick auf ein Gebiet')) ?>">
+      <button type="button" data-gk-ta="link" aria-pressed="true"><?= e(__('Klick: Link')) ?></button>
+      <button type="button" data-gk-ta="info" aria-pressed="false"><?= e(__('Klick: Info-Fenster')) ?></button>
+    </div>
+    <?= $scheme ?>
+  </div>
+  <p class="adm-muted"><?= e(__('So verhält sich die Karte auf der Website – mit allen noch nicht gespeicherten Änderungen: Hover, Namen beim Überfahren, Info-Fenster, Tastatur. Links werden hier nur angezeigt, nicht geöffnet. „Klick“ entspricht der Einstellung im Block „Gebietskarte“.')) ?></p>
+  <div class="gk-test__stage" data-gk-tstage>
+    <div class="gk-prevbox gk-test__box" data-gk-preview data-gk-testbox data-light="<?= e(Preview::vars($kitLight)) ?>" data-dark="<?= e(Preview::vars($kitDark)) ?>" style="<?= e(Preview::vars($kitLight)) ?>"><p class="adm-muted"><?= e(__('Wird geladen …')) ?></p></div>
+  </div>
+  <p class="gk-test__note" data-gk-tnote role="status" aria-live="polite"></p>
+</section>
+</div>
+
+<div class="gk-panel" id="einstellungen" role="tabpanel" aria-labelledby="gk-tab-einstellungen" data-gk-panel="einstellungen">
 <section class="adm-card">
   <h2><?= e(__('Einstellungen der Karte')) ?></h2>
-  <form method="post" action="<?= e(url($adm)) ?>" class="gk-adm-form">
+  <form method="post" action="<?= e(url($adm)) ?>" class="gk-adm-form" data-gk-settings>
     <?= csrf_field() ?>
     <div class="f"><label for="gk-t"><?= e(__('Titel')) ?></label><input id="gk-t" name="m[title]" value="<?= e($map['title']) ?>" maxlength="160" required></div>
     <input type="hidden" name="m[base]" value="<?= e($map['base']) ?>">
@@ -335,14 +510,8 @@ $lookData = ['save' => url($adm . '/darstellung'),
       <p class="f-help"><?= e(__('Keine Auswahl = ganz Deutschland.')) ?></p>
       <div class="gk-adm-checks"><?php foreach ($base['parts'] as $sn => $name): ?><label><input type="checkbox" name="m[scope][]" value="<?= e($sn) ?>"<?= in_array($sn, $map['scope'], true) ? ' checked' : '' ?>> <?= e($name) ?></label><?php endforeach; ?></div>
     </fieldset>
-    <fieldset class="f"><legend><?= e(__('Inhalt der Karte')) ?></legend>
-      <label><input type="checkbox" name="m[options][rest]" value="1"<?= $map['options']['rest'] ? ' checked' : '' ?>> <?= e(__('Flächen ohne Gebiet zeigen (grau)')) ?></label><br>
-      <label><input type="checkbox" name="m[options][lines]" value="1"<?= $map['options']['lines'] ? ' checked' : '' ?>> <?= e(__('Grenzen der {nouns} innerhalb der Gebiete zeigen', ['nouns' => $nouns])) ?></label><br>
-      <label><input type="checkbox" name="m[options][labels]" value="1"<?= $map['options']['labels'] ? ' checked' : '' ?>> <?= e(__('Namen der Gebiete in der Karte (Gestaltung unter „Darstellung“, je Gebiet abweichend unter „Beschriftungen“)')) ?></label><br>
-      <label><input type="checkbox" name="m[options][list]" value="1"<?= $map['options']['list'] ? ' checked' : '' ?>> <?= e(__('Liste der Gebiete unter der Karte (sonst nur für Screenreader)')) ?></label>
-    </fieldset>
-    <div class="f"><label for="gk-fit"><?= e(__('Ausschnitt')) ?></label>
-      <select id="gk-fit" name="m[options][fit]"><option value="scope"<?= $map['options']['fit'] === 'scope' ? ' selected' : '' ?>><?= e(__('alle Flächen der gewählten Länder')) ?></option><option value="regions"<?= $map['options']['fit'] === 'regions' ? ' selected' : '' ?>><?= e(__('nur bis zum Rand der Gebiete')) ?></option></select></div>
+    <p class="f-help gk-adm-moved"><?= icon('info') ?> <?= __('Linien (Rand, Grenzen innerhalb) und die Liste der Gebiete unter der Karte stellen Sie mit Live-Vorschau unter <a href="#darstellung">Aussehen und Namen</a> ein.') ?></p>
+    <p class="f-help gk-adm-moved"><?= icon('info') ?> <?= __('Ausschnitt (ganze Karte oder nur die Gebiete) und Flächen ohne Gebiet stellen Sie mit Live-Vorschau unter <a href="#darstellung">Aussehen</a> ein.') ?></p>
     <fieldset class="f"><legend><?= e(__('Quelle der Gebiete')) ?></legend>
       <label><input type="radio" name="m[source]" value="own"<?= $own ? ' checked' : '' ?>> <?= e(__('hier pflegen')) ?></label><br>
       <label><input type="radio" name="m[source]" value="table"<?= !$own ? ' checked' : '' ?>> <?= e(__('aus einer Datentabelle')) ?></label>
@@ -360,9 +529,19 @@ $lookData = ['save' => url($adm . '/darstellung'),
       <?php endforeach; endif; ?>
     </fieldset>
     <?php endif; ?>
-    <div class="adm-savebar"><button class="adm-btn adm-btn--primary"><?= e(__('Einstellungen speichern')) ?></button></div>
+    <div class="adm-savebar gk-solo-save"><button class="adm-btn adm-btn--primary"><?= e(__('Einstellungen speichern')) ?></button></div>
   </form>
   <form method="post" action="<?= e(url($adm . '/loeschen')) ?>" data-confirm="<?= e(__('Karte „{title}“ mit allen Gebieten löschen? Blöcke mit dieser Karte bleiben leer.', ['title' => $map['title']])) ?>">
     <?= csrf_field() ?><button class="adm-btn adm-btn--small adm-btn--danger"><?= e(__('Karte löschen')) ?></button>
   </form>
 </section>
+</div>
+
+<div class="gk-bar" data-gk-bar hidden role="region" aria-label="<?= e(__('Änderungen')) ?>">
+  <span class="gk-bar__msg" data-gk-bar-msg role="status" aria-live="polite"></span>
+  <button type="button" class="adm-btn adm-btn--ghost" data-gk-bar-discard><?= e(__('Verwerfen')) ?></button>
+  <button type="button" class="adm-btn adm-btn--primary" data-gk-bar-save><?= e(__('Speichern')) ?></button>
+</div>
+<script type="application/json" id="gk-bar-data"><?= json_encode(['t' => ['changes' => __('Nicht gespeichert: {list}'), 'saving' => __('Wird gespeichert …'), 'saved' => __('Alles gespeichert.'),
+    'discard' => __('Alle nicht gespeicherten Änderungen verwerfen?'), 'gebiete' => __('Zuordnung'), 'farben' => __('Farben und Namen der Gebiete'), 'darstellung' => __('Aussehen und Namen'),
+    'einstellungen' => __('Einstellungen'), 'failed' => __('Nicht alles gespeichert – bitte Hinweise prüfen.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>

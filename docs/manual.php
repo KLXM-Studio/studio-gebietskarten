@@ -19,15 +19,51 @@
   </ol>
 
   <h3 id="gebietskarten-gebiete">Gebiete bilden</h3>
+  <p>Der Editor einer Karte hat drei Reiter: <b>Gebiete</b>, <b>Aussehen und Namen</b> und <b>Einstellungen</b>. Was Sie
+    ändern, sammelt die Leiste unten („Nicht gespeichert: Zuordnung, Aussehen und Namen“) – <b>Speichern</b> sichert alles auf einmal
+    (<kbd>⌘</kbd>/<kbd>Strg</kbd>+<kbd>S</kbd>), <b>Verwerfen</b> nimmt alles zurück.</p>
   <ol class="doc-steps">
-    <li>Legen Sie rechts unter <b>Neues Gebiet</b> die Gebiete an (z. B. „Region Nord“, „Region Süd“).</li>
-    <li>Wählen Sie oben bei <b>Zuordnen zu</b> ein Gebiet und klicken Sie auf die Flächen der Karte. Ein zweiter Klick gibt eine Fläche
-      wieder frei. Jede Fläche gehört höchstens zu einem Gebiet – ordnen Sie sie einem anderen zu, wechselt sie dorthin.</li>
-    <li><b>Mit der Tastatur:</b> In der Liste rechts (z. B. „Kreise“) suchen Sie nach Name oder Schlüssel, springen mit <kbd>Tab</kbd> zum
-      Kästchen und ordnen mit der <kbd>Leertaste</kbd> zu.</li>
-    <li><b>Zuordnung speichern</b> – die Vorschau unten zeigt sofort das Ergebnis, mit den Schaltern <b>Hell</b> und <b>Dunkel</b> auch im
-      dunklen Farbschema. Die Vorschau nutzt die Farben Ihres Kits samt der Einstellungen unter <b>Design</b> – so wie die Website.</li>
+    <li>Unter <b>Gebiete</b> legen Sie mit <b>Neues Gebiet</b> die Gebiete an (z. B. „Region Nord“). Bei Karten aus einer Datentabelle
+      entsteht dabei ein Eintrag als <b>Entwurf</b> – Sie können ihm sofort Flächen geben und ihn mit <b>Veröffentlichen</b> freischalten.</li>
+    <li>Klicken Sie ein Gebiet in der Liste an – es ist dann umrahmt, und seine Flächen sind auf der Karte umrandet. Klicken Sie auf
+      Flächen der Karte oder fahren Sie mit gedrückter Maustaste darüber („malen“). Flächen anderer Gebiete wechseln zum gewählten
+      Gebiet; ein Klick auf eine Fläche des gewählten Gebiets gibt sie frei.</li>
+    <li>Beim Zeigen nennt die Karte Fläche und Gebiet („Wesel – Niederrhein“). <kbd>Alt</kbd>+Klick gibt eine Fläche frei,
+      <kbd>⇧</kbd>+Klick wählt das Gebiet der Fläche (Pipette). Geänderte, noch nicht gespeicherte Flächen sind gestrichelt;
+      <b>Rückgängig</b> und <b>Wiederholen</b> (<kbd>⌘</kbd>/<kbd>Strg</kbd>+<kbd>Z</kbd>) nehmen ganze Schritte zurück.</li>
+    <li><b>Mit der Tastatur:</b> In der Liste der Flächen (z. B. „Kreise“) suchen Sie nach Name oder Schlüssel – Treffer werden auch
+      auf der Karte markiert – und schalten die Zugehörigkeit zum gewählten Gebiet mit <kbd>Enter</kbd> bzw. der <kbd>Leertaste</kbd> um.</li>
   </ol>
+  <p><b>Zoomen:</b> Über der Arbeitskarte zeigt <b>Ganze Karte</b> bzw. <b>Auf die Gebiete</b> den passenden Ausschnitt. Mit dem
+    Schalter <b>Zoomen</b> zoomen Sie frei – mit dem Scrollrad, mit zwei Fingern oder mit <b>−</b>/<b>+</b>; Ziehen verschiebt dann die
+    Karte, ein Klick ordnet weiter zu, <b>Einpassen</b> zeigt wieder alle Gebiete. Ist der Schalter aus, scrollt die Seite wie gewohnt und
+    Ziehen malt – der Ausschnitt bleibt stehen. Das ändert nur Ihre Ansicht zum Bearbeiten, nicht die Website.</p>
+  <p><b>Gewähltes Gebiet:</b> Unter der Liste der Gebiete benennen Sie das gewählte Gebiet um; Link, Infotext, Bild und Kontakt erreichen
+    Sie über „Weitere Angaben“ bzw. „Eintrag bearbeiten“.</p>
+
+  <h3 id="gebietskarten-farben">Farben</h3>
+  <p>Alle Farben stehen im Reiter <b>Farben</b> – mit derselben Arbeitskarte wie unter Gebiete. Es gilt immer: <b>eigene Farbe einer Fläche</b>
+    vor <b>Farbe des Gebiets</b> vor <b>Automatisch</b> (Palette, Nachbarn nie gleich).</p>
+  <ul>
+    <li><b>Farbe der Gebiete:</b> Gebiet in der Liste oder auf der Karte anklicken, dann eine Farbe wählen – Auto, eine Farbe des Kits, der Palette
+      oder mit der Pipette eine eigene Farbe (hell und optional im Dunkeln). Der Kontrast der Namen steht darunter. Bei Karten aus einer Datentabelle
+      steht dort, wo die Farbe gespeichert wird (Farbfeld des Eintrags oder – ohne Farbfeld – die Karte).</li>
+    <li><b>Automatische Farben:</b> Palette (gut unterscheidbar) oder Töne der Akzentfarbe – für alle Gebiete ohne eigene Farbe.</li>
+    <li><b>Einzelne Flächen:</b> <b>Flächen einfärben</b> einschalten, Farbe wählen, Flächen anklicken oder übermalen; <kbd>Alt</kbd>+Klick bzw.
+      „entfernen“ in der Liste nimmt die Farbe zurück.</li>
+    <li><b>Hell</b>/<b>Dunkel</b> über der Karte zeigt die Farben so, wie Besucher sie im jeweiligen Farbschema sehen – vom Server berechnet wie auf der Website.</li>
+  </ul>
+  <p>Noch nicht gespeicherte Farben und Zuordnungen zeigt auch die Karte unter <b>Aussehen und Namen</b> schon an.</p>
+
+  <h3 id="gebietskarten-livetest">Live-Test</h3>
+  <p>Der Reiter <b>Live-Test</b> zeigt die Karte so, wie sie sich auf der Website verhält – mit allen noch nicht gespeicherten Änderungen:
+    Hover-Effekt, Namen <i>beim Überfahren</i>, Info-Fenster und Bedienung per Tastatur. Oben wählen Sie die Breite (Desktop, Tablet,
+    Telefon), das Klick-Verhalten (Link oder Info-Fenster – wie im Block „Gebietskarte“) und Hell/Dunkel. Links werden hier nur angezeigt
+    („Würde öffnen: …“), nicht geöffnet.</p>
+  <p><b>Namen</b> (Reiter Aussehen und Namen): <i>Immer</i>, <i>Beim Überfahren</i> (nur solange die Maus auf dem Gebiet liegt oder es per
+    Tastatur angesteuert ist; auf Touch-Geräten immer) oder <i>Nie</i>. <b>Linien:</b> Rand der Gebiete und Grenzen innerhalb – Stärke per
+    Schieberegler oder als Zahl in Pixeln.</p>
+  <p>Auf dem Tablet und dem Telefon steht die Liste der Gebiete über der Karte, die Flächenliste darunter.</p>
   <p><b>Reihenfolge der Gebiete:</b> Ziehen Sie ein Gebiet in der Liste rechts am Griff an eine andere Stelle, nutzen Sie die Pfeil-Knöpfe
     oder – mit dem Fokus auf dem Namen – <kbd>Alt</kbd>+<kbd>↑</kbd> bzw. <kbd>Alt</kbd>+<kbd>↓</kbd>. Die Reihenfolge wird sofort gespeichert und gilt für die
     Liste und Legende auf der Website; Gebiete mit „Automatisch (Palette)“ bekommen ihre Farbe nach der Position.</p>
@@ -43,9 +79,18 @@
     leer, leitet Studio den Wert automatisch ab – passend zum dunklen Hintergrund Ihres Kits und so dunkel, dass die Namen in der Karte mindestens
     4,5:1 Kontrast haben. Unter den Farbfeldern sehen Sie den Kontrast der Beschriftung hell und im Dunkeln; liegt er unter 4,5:1, steht ein Hinweis
     daneben. Ihre eigene helle Farbe ändert Studio nie. Ob die Website überhaupt dunkel erscheint, stellen Sie unter <b>Design</b> ein („Dunkelmodus anbieten“).</p>
-  <p>Unter <b>Einstellungen der Karte</b> (<i>Inhalt der Karte</i>) legen Sie fest, ob Flächen ohne Gebiet grau erscheinen, ob die Grenzen innerhalb der Gebiete und
-    die Namen in der Karte zu sehen sind (Gestaltung: siehe <a href="#gebietskarten-darstellung">Darstellung</a> und <a href="#gebietskarten-beschriftungen">Beschriftungen</a>),
-    ob die Liste der Gebiete unter der Karte steht und ob der Ausschnitt nur bis zum Rand der Gebiete reicht.</p>
+  <p><b>Aussehen und Namen</b> ist ein Reiter mit einer Karte, die zeigt, was Besucher sehen – auch den Hover-Effekt beim Überfahren
+    („Effekt zeigen“ führt ihn einmal vor). Jede Einstellung rechts – Ausschnitt, Flächen ohne Gebiet, Namen, Stil, Farben – wirkt sofort;
+    Namen ziehen Sie direkt an ihren Platz. Unter <b>Gewähltes Gebiet</b> steht bei jeder Einstellung, was für alle Gebiete gilt
+    („Wie alle Gebiete: Mittel“). Weicht ein Gebiet ab, ist das Feld als <b>Eigene Einstellung</b> markiert – <b>zurücksetzen</b> nimmt die
+    Abweichung zurück.</p>
+  <p><b>Ausschnitt:</b> Unter <b>Aussehen und Namen</b> wählen Sie ganz oben <b>Ganze Karte</b> oder <b>Nur die Gebiete</b> – dann schneidet die
+    Karte auf die zugeordneten Flächen zu, etwa wenn auf einer Deutschlandkarte nur ein paar Städte ein Gebiet haben. <b>Flächen ohne Gebiet</b>: <i>Alle</i> grau zur
+    Orientierung, <i>Nur dazwischen</i> (nur Lücken, die ringsum von der Auswahl umschlossen sind) oder <i>Keine</i>. Die Vorschau zeigt jede
+    Änderung sofort. Unabhängig davon zoomt <b>Auf die Gebiete</b> über der Arbeitskarte (Reiter Gebiete) nur Ihre Ansicht zum Bearbeiten.</p>
+  <p>Unter <b>Einstellungen</b> (<i>Inhalt der Karte</i>) legen Sie fest, ob die Grenzen innerhalb der Gebiete zu
+    sehen sind (Gestaltung: siehe <a href="#gebietskarten-darstellung">Darstellung</a> und <a href="#gebietskarten-beschriftungen">Beschriftungen</a>)
+    und ob die Liste der Gebiete unter der Karte steht.</p>
 
   <h3 id="gebietskarten-darstellung">Darstellung</h3>
   <p>Wie die Karte aussieht und reagiert, stellen Sie je Karte im Abschnitt <b>Darstellung</b> ein. Links steht die Vorschau wie auf der Website (mit den

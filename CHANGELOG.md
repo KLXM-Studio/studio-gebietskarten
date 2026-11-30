@@ -1,5 +1,11 @@
 # Changelog – Gebietskarten (`klxm/studio-gebietskarten`)
 
+## 0.11.1 (2026-11-30)
+
+- Farbe der Flächen ohne Gebiet und der Linien steht jetzt im Reiter „Farben“ (Karte „Grundkarte und Linien“) – mit kleiner Vorschau.
+- Editor: lange Gebietsnamen werden gekürzt und verbreitern die Seitenspalte nicht mehr (waagerechtes Scrollen).
+- Reiter „Farben“ direkt geöffnet oder neu geladen: die Arbeitskarte erscheint wieder.
+
 ## 0.11.0 (2026-11-30)
 
 - **Grundkarte und Linien in eigener Farbe:** Reiter „Aussehen und Namen“ – Farbe der Flächen ohne Gebiet, des Rands und der Grenzen

@@ -167,7 +167,7 @@ final class AdminController extends \Core\Http\Controllers\Admin\AdminController
             ? Render::html($m, ['preview' => true, 'live' => true, 'action' => (string) $r->post['live'], 'assets' => false, 'regions' => $regions]) : null;
         return Response::json(['ok' => !$errors, 'message' => $msg, 'box' => $box, 'live' => $live, 'info' => (object) self::labelInfo($layout),
             'texts' => (object) array_column(array_map(fn($x) => ['k' => $x['key'], 't' => Labels::text($x, (array) ($m['labels'][$x['key']] ?? []))], $regions), 't', 'k'),
-            'preview' => Render::html($m, ['preview' => true, 'assets' => false])]);
+            'preview' => Render::html($m, ['preview' => true, 'assets' => false, 'regions' => $regions])]);
     }
 
     /**

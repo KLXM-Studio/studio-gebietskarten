@@ -260,6 +260,23 @@ if ($nearMissing && (can('settings.edit') || can(G::PERM))): ?>
 <?php endif; ?>
 </div>
 
+<?php
+// Grundkarte und Linien (seit 0.11.0): Automatisch, Farben des Kits oder eigene Farbe (hell/dunkel); die versteckten Felder gehen in den Entwurf
+$baseColor = function (string $part, string $label, string $auto, string $attr = '') use ($map, $kitLight): string {
+    $c = (string) $map['options'][$part . '_c'];
+    $dk = (string) $map['options'][$part . '_d'];
+    $own = $c !== '' && $c[0] === '#';
+    $sw = fn(string $v, string $title, bool $on, string $inner, string $style = ''): string => '<label class="gk-bc__sw" title="' . e($title) . '"' . ($style !== '' ? ' style="background:' . e($style) . '"' : '') . '>'
+        . '<input type="radio" name="gk-bc-' . $part . '" value="' . e($v) . '"' . ($on ? ' checked' : '') . '>' . $inner . '<span class="adm-sr">' . e($title) . '</span></label>';
+    $h = '<fieldset class="gk-bc" data-gk-bc' . $attr . '><legend>' . e($label) . '</legend><input type="hidden" data-gk-look-f="' . $part . '_c" value="' . e($c) . '"><input type="hidden" data-gk-look-f="' . $part . '_d" value="' . e($dk) . '">'
+        . '<div class="gk-bc__row">' . $sw('', $auto, $c === '', '<span aria-hidden="true">' . e(__('Auto')) . '</span>');
+    foreach (Colors::baseTokens() as $k => $l) $h .= $sw($k, $l, $c === $k, '', Colors::baseHex($k, $kitLight, '#cccccc'));
+    $h .= $sw('own', __('Eigene Farbe …'), $own, icon('eyedropper')) . '</div>'
+        . '<div class="gk-bc__own" data-gk-bc-own' . ($own ? '' : ' hidden') . '><label class="gk-painttool__c">' . e(__('hell')) . ' <input type="color" data-gk-bc-c value="' . e($own ? $c : '#9aa5b1') . '"></label>'
+        . '<label class="gk-painttool__c">' . e(__('im Dunkeln')) . ' <input type="color" data-gk-bc-d value="' . e($dk ?: ($own ? $c : '#4a545e')) . '"' . ($dk === '' ? ' disabled' : '') . '> <span class="gk-lab-check"><input type="checkbox" data-gk-bc-auto' . ($dk === '' ? ' checked' : '') . '> ' . e(__('automatisch')) . '</span></label></div></fieldset>';
+    return $h;
+};
+?>
 <div class="gk-panel" id="farben" role="tabpanel" aria-labelledby="gk-tab-farben" data-gk-panel="farben">
 <div class="gk-ed">
   <section class="adm-card gk-ed__map" aria-labelledby="gk-col-h">
@@ -313,6 +330,14 @@ if ($nearMissing && (can('settings.edit') || can(G::PERM))): ?>
         <select id="gk-palette" data-gk-palette><?php foreach (Colors::presetOptions() as $k => $l): ?><option value="<?= e($k) ?>"<?= $k === $map['options']['palette'] ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
     </section>
     <?php endif; ?>
+    <section class="adm-card gk-base" aria-labelledby="gk-base-h" data-gk-base>
+      <h2 id="gk-base-h"><?= e(__('Grundkarte und Linien')) ?></h2>
+      <div class="gk-prevbox gk-base__map" data-gk-preview data-gk-basebox data-light="<?= e(Preview::vars($kitLight)) ?>" data-dark="<?= e(Preview::vars($kitDark)) ?>" style="<?= e(Preview::vars($kitLight)) ?>" aria-hidden="true" inert></div>
+      <?= $baseColor('rest', __('Flächen ohne Gebiet'), __('Automatisch (grau, aus der Linienfarbe des Kits)'), ' data-gk-rest-c') ?>
+      <?= $baseColor('edge', __('Rand der Gebiete'), __('Automatisch (Hintergrund des Kits)')) ?>
+      <?= $baseColor('lines', __('Grenzen innerhalb der Gebiete'), __('Automatisch (wie der Rand)'), ' data-gk-lines-w') ?>
+      <p class="f-help"><?= __('Stärke der Linien und welche Flächen erscheinen: Reiter <a href="#darstellung">Aussehen und Namen</a>.') ?></p>
+    </section>
     <?php if ($editable): ?>
     <section class="adm-card gk-upaints" aria-labelledby="gk-up-h">
       <h2 id="gk-up-h"><?= e(__('Einzelne Flächen')) ?></h2>
@@ -358,21 +383,6 @@ $labelData = [
 $scheme = '<div class="gk-prev-switch" role="group" aria-label="' . e(__('Farbschema der Vorschau')) . '">'
     . '<button type="button" class="adm-btn adm-btn--small adm-btn--primary" data-gk-scheme="light" aria-pressed="true">' . e(__('Hell')) . '</button>'
     . '<button type="button" class="adm-btn adm-btn--small" data-gk-scheme="dark" aria-pressed="false">' . e(__('Dunkel')) . '</button></div>';
-// Grundkarte und Linien (seit 0.11.0): Automatisch, Farben des Kits oder eigene Farbe (hell/dunkel); die versteckten Felder gehen in den Entwurf
-$baseColor = function (string $part, string $label, string $auto, string $attr = '') use ($o, $kitLight): string {
-    $c = (string) $o[$part . '_c'];
-    $dk = (string) $o[$part . '_d'];
-    $own = $c !== '' && $c[0] === '#';
-    $sw = fn(string $v, string $title, bool $on, string $inner, string $style = ''): string => '<label class="gk-bc__sw" title="' . e($title) . '"' . ($style !== '' ? ' style="background:' . e($style) . '"' : '') . '>'
-        . '<input type="radio" name="gk-bc-' . $part . '" value="' . e($v) . '"' . ($on ? ' checked' : '') . '>' . $inner . '<span class="adm-sr">' . e($title) . '</span></label>';
-    $h = '<fieldset class="gk-bc" data-gk-bc' . $attr . '><legend>' . e($label) . '</legend><input type="hidden" data-gk-look-f="' . $part . '_c" value="' . e($c) . '"><input type="hidden" data-gk-look-f="' . $part . '_d" value="' . e($dk) . '">'
-        . '<div class="gk-bc__row">' . $sw('', $auto, $c === '', '<span aria-hidden="true">' . e(__('Auto')) . '</span>');
-    foreach (Colors::baseTokens() as $k => $l) $h .= $sw($k, $l, $c === $k, '', Colors::baseHex($k, $kitLight, '#cccccc'));
-    $h .= $sw('own', __('Eigene Farbe …'), $own, icon('eyedropper')) . '</div>'
-        . '<div class="gk-bc__own" data-gk-bc-own' . ($own ? '' : ' hidden') . '><label class="gk-painttool__c">' . e(__('hell')) . ' <input type="color" data-gk-bc-c value="' . e($own ? $c : '#9aa5b1') . '"></label>'
-        . '<label class="gk-painttool__c">' . e(__('im Dunkeln')) . ' <input type="color" data-gk-bc-d value="' . e($dk ?: ($own ? $c : '#4a545e')) . '"' . ($dk === '' ? ' disabled' : '') . '> <span class="gk-lab-check"><input type="checkbox" data-gk-bc-auto' . ($dk === '' ? ' checked' : '') . '> ' . e(__('automatisch')) . '</span></label></div></fieldset>';
-    return $h;
-};
 ?>
 <div class="gk-panel" id="darstellung" role="tabpanel" aria-labelledby="gk-tab-darstellung" data-gk-panel="darstellung">
 <section class="adm-card gk-look-card" id="gk-darstellung" aria-labelledby="gk-look-h">
@@ -405,7 +415,6 @@ $baseColor = function (string $part, string $label, string $auto, string $attr =
           <label><input type="radio" name="gk-restmode" value="none" data-gk-look-f="restmode"<?= $rm === 'none' ? ' checked' : '' ?>><span><?= e(__('Keine')) ?></span></label>
         </div>
         <p class="f-help"><?= e(__('„Nur dazwischen“ zeigt nur graue Flächen, die ringsum von der Auswahl umschlossen sind – Lücken bleiben sichtbar, der Rest fällt weg.')) ?></p>
-        <?= $baseColor('rest', __('Farbe der Flächen ohne Gebiet'), __('Automatisch (grau, aus der Linienfarbe des Kits)'), ' data-gk-rest-c') ?>
       </fieldset>
 
       <fieldset class="gk-fit gk-lines-set"><legend><?= e(__('Linien')) ?></legend>
@@ -416,7 +425,6 @@ $baseColor = function (string $part, string $label, string $auto, string $attr =
           <span class="gk-range__num"><input type="number" min="0" max="6" step="0.2" value="<?= e(str_replace(',', '.', $fmtPx($ew))) ?>" data-gk-num-for="gk-edge" aria-label="<?= e(__('Rand der Gebiete in Pixeln')) ?>"> px</span>
           <p class="f-help" id="gk-edge-h"><?= e(__('Linie um jedes Gebiet (Standard 1,4 px, 0 = ohne Rand).')) ?></p>
         </div>
-        <?= $baseColor('edge', __('Farbe des Rands'), __('Automatisch (Hintergrund des Kits)')) ?>
         <label class="gk-lab-check gk-switch"><input type="checkbox" role="switch" data-gk-look-f="lines"<?= $o['lines'] ? ' checked' : '' ?>> <?= e(__('Grenzen innerhalb der Gebiete zeigen')) ?></label>
         <div class="gk-range" data-gk-lines-w>
           <label for="gk-lw"><?= e(__('Stärke der Grenzen innerhalb')) ?></label>
@@ -424,7 +432,6 @@ $baseColor = function (string $part, string $label, string $auto, string $attr =
           <span class="gk-range__num"><input type="number" min="0" max="6" step="0.2" value="<?= e(str_replace(',', '.', $fmtPx($lw))) ?>" data-gk-num-for="gk-lw" aria-label="<?= e(__('Stärke der Grenzen innerhalb in Pixeln')) ?>"> px</span>
           <p class="f-help" id="gk-lw-h"><?= e(__('Feine Linien zwischen den Flächen eines Gebiets (Standard 0,6 px).')) ?></p>
         </div>
-        <?= $baseColor('lines', __('Farbe der Grenzen innerhalb'), __('Automatisch (wie der Rand)'), ' data-gk-lines-w') ?>
       </fieldset>
 
       <fieldset class="gk-fit"><legend><?= e(__('Namen in der Karte')) ?></legend>
@@ -561,5 +568,5 @@ $baseColor = function (string $part, string $label, string $auto, string $attr =
   <button type="button" class="adm-btn adm-btn--primary" data-gk-bar-save><?= e(__('Speichern')) ?></button>
 </div>
 <script type="application/json" id="gk-bar-data"><?= json_encode(['t' => ['changes' => __('Nicht gespeichert: {list}'), 'saving' => __('Wird gespeichert …'), 'saved' => __('Alles gespeichert.'),
-    'discard' => __('Alle nicht gespeicherten Änderungen verwerfen?'), 'gebiete' => __('Zuordnung'), 'farben' => __('Farben und Namen der Gebiete'), 'darstellung' => __('Aussehen und Namen'),
+    'discard' => __('Alle nicht gespeicherten Änderungen verwerfen?'), 'gebiete' => __('Zuordnung'), 'farben' => __('Farben und Namen der Gebiete'), 'grundkarte' => __('Grundkarte und Linien'), 'darstellung' => __('Aussehen und Namen'),
     'einstellungen' => __('Einstellungen'), 'failed' => __('Nicht alles gespeichert – bitte Hinweise prüfen.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>

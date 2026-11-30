@@ -25,7 +25,7 @@ html.adm-ui[data-theme="dark"] .gk-u.is-free, html.adm-ui[data-theme="dark"] .gk
 .gk-ed__legend { list-style: none; margin: .6rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .875rem; }
 .gk-ed__sw { display: inline-block; width: .85rem; height: .85rem; border-radius: 3px; vertical-align: -.1rem; margin-right: .35rem; border: 1px solid rgb(0 0 0 / .15); }
 .gk-ed__sw.is-free { background: var(--gk-free, #e3e7ec); }
-.gk-ed__side { display: grid; gap: 1rem; }
+.gk-ed__side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .gk-ed__regions { margin: 0 0 .9rem; padding-left: 1.2rem; display: grid; gap: .3rem; }
 .gk-ed__regions a[aria-current] { font-weight: 700; }
 /* Reihenfolge: Greifer, Auf/Ab-Knöpfe, Ziehen */
@@ -71,7 +71,14 @@ html.adm-ui[data-theme="dark"] .gk-u.is-free, html.adm-ui[data-theme="dark"] .gk
 .gk-fit .gk-seg { max-width: 100%; flex-wrap: wrap; }
 .gk-bc { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: .35rem; }
 .gk-bc[hidden], .gk-bc__own[hidden] { display: none; }
-.gk-fit .gk-bc > legend { padding: 0; font-weight: 600; font-size: .875rem; }
+.gk-base { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+.gk-base > h2, .gk-base > .f-help { margin: 0; }
+.gk-base__map { margin: 0; padding: .6rem; min-height: 8rem; }
+.gk-base__map .gk-svg { max-height: 15rem; }
+.gk-base__map .gk-cap, .gk-base__map .gk-labels { display: none; }
+.gk-base .gk-bc__row { display: grid; grid-template-columns: auto repeat(9, minmax(1.5rem, 1fr)); gap: .25rem; max-width: 24rem; }
+.gk-base .gk-bc__sw { min-width: 0; }
+.gk-bc > legend { padding: 0; font-weight: 600; font-size: .875rem; }
 .gk-bc__row { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
 .gk-bc__sw { position: relative; display: grid; place-items: center; min-width: 1.65rem; height: 1.65rem; border-radius: 6px; border: 1px solid var(--adm-ctl-bd, #8a9299); background: var(--adm-surface); cursor: pointer; font-size: .8rem; font-weight: 600; }
 .gk-bc__sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
@@ -342,3 +349,14 @@ html.adm-ui[data-theme="dark"] .gk-u.is-free, html.adm-ui[data-theme="dark"] .gk
 .gk-test .gk-prev-head h2 { flex: 1 1 auto; }
 .gk-test__stage { margin: .75rem auto 0; transition: max-width .2s ease-out; border: 1px dashed var(--adm-line); border-radius: 12px; padding: .5rem; }
 .gk-test__note { min-height: 1.4em; margin: .5rem 0 0; font-weight: 600; }
+/* Lange Namen kürzen statt die Spalte zu verbreitern (Raster-Spalten dürfen schmaler werden als ihr Inhalt) */
+.gk-ed__regions, .gk-cregs, .gk-uplist, .gk-look__panel { grid-template-columns: minmax(0, 1fr); }
+.gk-ed__reg, .gk-ed__reg > .gk-pot, .gk-cregs li, .gk-cregs button, .gk-ed__side > .adm-card { min-width: 0; max-width: 100%; }
+.gk-ed__reg { box-sizing: border-box; }
+.gk-ed__acts { flex: none; }
+.gk-cregs button { width: 100%; box-sizing: border-box; overflow: hidden; }
+.gk-cregs__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gk-cregs__c { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gk-seg { flex-wrap: wrap; max-width: 100%; }
+.gk-insp [data-gk-insp-title] { overflow-wrap: anywhere; }
+@media (max-width: 40rem) { .gk-ed__reg { flex-wrap: wrap; } .gk-ed__reg > .gk-pot { flex-basis: calc(100% - 2rem); } .gk-ed__reg > .gk-ed__acts { margin-left: auto; } }

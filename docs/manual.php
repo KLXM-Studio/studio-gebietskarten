@@ -49,6 +49,8 @@
       oder mit der Pipette eine eigene Farbe (hell und optional im Dunkeln). Der Kontrast der Namen steht darunter. Bei Karten aus einer Datentabelle
       steht dort, wo die Farbe gespeichert wird (Farbfeld des Eintrags oder – ohne Farbfeld – die Karte).</li>
     <li><b>Automatische Farben:</b> Palette (gut unterscheidbar) oder Töne der Akzentfarbe – für alle Gebiete ohne eigene Farbe.</li>
+    <li><b>Grundkarte und Linien:</b> Farbe der Flächen ohne Gebiet, des Rands und der Grenzen innerhalb – Auto (aus dem Kit), eine Farbe des Kits oder
+      mit der Pipette eine eigene Farbe (hell und im Dunkeln). Die kleine Karte zeigt das Ergebnis sofort.</li>
     <li><b>Einzelne Flächen:</b> <b>Flächen einfärben</b> einschalten, Farbe wählen, Flächen anklicken oder übermalen; <kbd>Alt</kbd>+Klick bzw.
       „entfernen“ in der Liste nimmt die Farbe zurück.</li>
     <li><b>Hell</b>/<b>Dunkel</b> über der Karte zeigt die Farben so, wie Besucher sie im jeweiligen Farbschema sehen – vom Server berechnet wie auf der Website.</li>
@@ -62,8 +64,7 @@
     („Würde öffnen: …“), nicht geöffnet.</p>
   <p><b>Namen</b> (Reiter Aussehen und Namen): <i>Immer</i>, <i>Beim Überfahren</i> (nur solange die Maus auf dem Gebiet liegt oder es per
     Tastatur angesteuert ist; auf Touch-Geräten immer) oder <i>Nie</i>. <b>Linien:</b> Rand der Gebiete und Grenzen innerhalb – Stärke per
-    Schieberegler oder als Zahl in Pixeln. <b>Farbe</b> der Flächen ohne Gebiet, des Rands und der Grenzen innerhalb: <i>Auto</i> (aus dem Kit),
-    eine Farbe des Kits oder mit der Pipette eine eigene Farbe – hell und im Dunkeln.</p>
+    Schieberegler oder als Zahl in Pixeln.</p>
   <p>Auf dem Tablet und dem Telefon steht die Liste der Gebiete über der Karte, die Flächenliste darunter.</p>
   <p><b>Reihenfolge der Gebiete:</b> Ziehen Sie ein Gebiet in der Liste rechts am Griff an eine andere Stelle, nutzen Sie die Pfeil-Knöpfe
     oder – mit dem Fokus auf dem Namen – <kbd>Alt</kbd>+<kbd>↑</kbd> bzw. <kbd>Alt</kbd>+<kbd>↓</kbd>. Die Reihenfolge wird sofort gespeichert und gilt für die

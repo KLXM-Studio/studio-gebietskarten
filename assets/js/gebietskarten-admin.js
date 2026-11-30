@@ -15,7 +15,7 @@
  */
 (() => {
   const data = (() => { try { return JSON.parse(document.getElementById('gk-ed-data')?.textContent || 'null'); } catch { return null; } })();
-  const preview = document.querySelector('[data-gk-preview]:not([data-gk-labbox])');
+  const preview = document.querySelector('[data-gk-preview]:not([data-gk-labbox]):not([data-gk-basebox])');
   const csrf = () => document.getElementById('adm-csrf')?.value || '';
   const post = async (url, body) => {
     const res = await fetch(url, {
@@ -280,6 +280,8 @@
   };
   document.querySelectorAll('[data-gk-wscheme]').forEach(b => b.addEventListener('click', () => {
     W.dark = b.dataset.gkWscheme === 'dark';
+    const bb = document.querySelector('[data-gk-basebox]');
+    if (bb) { bb.setAttribute('style', W.dark ? bb.dataset.dark : bb.dataset.light); bb.dataset.scheme = W.dark ? 'dark' : 'light'; }
     document.querySelectorAll('[data-gk-wscheme]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     canvas?.classList.toggle('is-dark', W.dark);
     if (canvas) { canvas.style.setProperty('--gk-wbg', data.kitDark.bg); canvas.style.setProperty('--gk-wfree', data.kitDark.surface); canvas.style.setProperty('--gk-wline', data.kitDark.line); }
@@ -895,6 +897,9 @@
   svg.addEventListener('pointerup', zEnd);
   svg.addEventListener('pointercancel', zEnd);
 
+  // Seite direkt mit #farben geöffnet bzw. dort neu geladen: die Reiter standen schon, bevor diese Hörer da waren
+  if (document.querySelector('[data-gk-panel="farben"]:not([hidden])')) document.dispatchEvent(new CustomEvent('gk:tab', { detail: 'farben' }));
+
   // ---------------------------------------------------------------- Beschriftungen
   function labelEditor(post) {
     const ld = (() => { try { return JSON.parse(document.getElementById('gk-lab-data')?.textContent || 'null'); } catch { return null; } })();
@@ -916,9 +921,10 @@
     // Einstellungen des Reiters „Aussehen“ (Ausschnitt, Stil, Hover …) – gehen in denselben Entwurf
     const lookPanel = document.querySelector('[data-gk-look]');
     const site = document.querySelector('[data-gk-sitebox]');
+    const baseBox = document.querySelector('[data-gk-basebox]');   // Reiter Farben: kleine Karte wie auf der Website
     const opts = () => {
       const o = {};
-      lookPanel?.querySelectorAll('[data-gk-look-f]').forEach(el => {
+      document.querySelectorAll('[data-gk-look] [data-gk-look-f], [data-gk-base] [data-gk-look-f]').forEach(el => {
         if (el.type === 'radio') { if (el.checked) o[el.dataset.gkLookF] = el.value; return; }
         o[el.dataset.gkLookF] = el.type === 'checkbox' ? el.checked : el.value;
       });
@@ -1041,6 +1047,7 @@
       const anc = a?.dataset.gkAnchor;
       box.innerHTML = json.box;
       if (site && json.preview) site.innerHTML = json.preview;
+      if (baseBox && json.preview) baseBox.innerHTML = json.preview;
       info = json.info || {};
       if (lab) handle(lab)?.focus({ preventScroll: true });
       else if (anc) box.querySelector(`[data-gk-anchor="${CSS.escape(anc)}"]`)?.focus({ preventScroll: true });
@@ -1175,13 +1182,14 @@
       try {
         const json = await post(ld.save, { labels, texts, show: showAll(), options: opts() });
         if (json.box) render(json);
-        if (json.preview) { const pv = document.querySelector('[data-gk-preview]:not([data-gk-labbox])'); if (pv) pv.innerHTML = json.preview; }
+        if (json.preview) { const pv = document.querySelector('[data-gk-preview]:not([data-gk-labbox]):not([data-gk-basebox])'); if (pv) pv.innerHTML = json.preview; }
         if (json.texts && ld.bound) Object.entries(json.texts).forEach(([k, v]) => { const r = regions.get(k); if (r) r.text = v === r.name ? '' : v; });
         Object.keys(texts).forEach(k => delete texts[k]);
         fill();
         if (!json.ok) throw new Error(json.message || '');
         dirty = false;
         bar.dirty('darstellung', false);
+        bar.dirty('grundkarte', false);
         if (status) status.textContent = json.message || tl('saved');
         return true;
       } catch (err) {
@@ -1192,6 +1200,7 @@
     };
     saveBtn.addEventListener('click', doSave);
     bar.add('darstellung', { save: doSave });
+    bar.add('grundkarte', { save: doSave });
     // Schieberegler mit Zahlenfeld (Linienstärken in 0,2-px-Schritten): beide gleich halten, beim Ziehen live neu zeichnen
     const pxOf = v => Math.round(Number(v) * 2) / 10;
     lookPanel?.querySelectorAll('[data-gk-num-for]').forEach(num => {
@@ -1206,17 +1215,17 @@
       });
     });
     const linesSwitch = lookPanel?.querySelector('[data-gk-look-f="lines"]');
-    const linesW = [...(lookPanel?.querySelectorAll('[data-gk-lines-w]') || [])];
+    const linesW = [...document.querySelectorAll('[data-gk-lines-w]')];
     const syncLines = () => { if (linesSwitch) linesW.forEach(x => { x.hidden = !linesSwitch.checked; }); };
     linesSwitch?.addEventListener('change', syncLines);
     syncLines();
     // Farbe der Flächen ohne Gebiet nur, wenn solche Flächen gezeigt werden
-    const restC = lookPanel?.querySelector('[data-gk-rest-c]');
-    const syncRest = () => { if (restC) restC.hidden = lookPanel.querySelector('[data-gk-look-f="restmode"]:checked')?.value === 'none'; };
+    const restC = document.querySelector('[data-gk-rest-c]');
+    const syncRest = () => { if (restC) restC.hidden = document.querySelector('[data-gk-look-f="restmode"]:checked')?.value === 'none'; };
     lookPanel?.addEventListener('change', e => { if (e.target.matches('[data-gk-look-f="restmode"]')) syncRest(); });
     syncRest();
     // Grundkarte und Linien: Auswahl (Auto, Kitfarbe, eigene Farbe) → versteckte Felder {teil}_c und {teil}_d
-    lookPanel?.querySelectorAll('[data-gk-bc]').forEach(bc => {
+    document.querySelectorAll('[data-gk-base] [data-gk-bc]').forEach(bc => {
       const [hc, hd] = bc.querySelectorAll('input[type=hidden]');
       const own = bc.querySelector('[data-gk-bc-own]'), c = bc.querySelector('[data-gk-bc-c]'), dk = bc.querySelector('[data-gk-bc-d]'), auto = bc.querySelector('[data-gk-bc-auto]');
       const sync = () => {
@@ -1225,7 +1234,8 @@
         dk.disabled = auto.checked;
         hc.value = v === 'own' ? c.value : v;
         hd.value = v === 'own' && !auto.checked ? dk.value : '';
-        mark();
+        dirty = true;
+        bar.dirty('grundkarte', true);
         draft(120);
       };
       bc.addEventListener('input', sync);
@@ -1248,7 +1258,7 @@
     });
     document.addEventListener('gk:assign-saved', () => draft(0));
     // beim Wechsel nach „Aussehen“ mit offenen Farben bzw. Zuordnung: neu zeichnen, damit die Karte dem Stand der anderen Reiter folgt
-    document.addEventListener('gk:tab', e => { if ((e.detail === 'darstellung' && paintDraft()) || e.detail === 'test') draft(0); });
+    document.addEventListener('gk:tab', e => { if ((e.detail === 'darstellung' && paintDraft()) || e.detail === 'test' || e.detail === 'farben') draft(0); });
     // Live-Test: Karte wie auf der Website (Klick-Verhalten, Breite), Links nur anzeigen
     const testBox = document.querySelector('[data-gk-testbox]');
     const testStage = document.querySelector('[data-gk-tstage]');
@@ -1272,7 +1282,8 @@
       e.preventDefault();
       if (testNote) testNote.textContent = href ? tl('linkTo', { url: href }) : tl('noLink');
     });
-    if (testOpen()) draft(0);   // Seite direkt mit #test geöffnet
+    const basePanel = baseBox?.closest('[data-gk-panel]');
+    if (testOpen() || (basePanel && !basePanel.hidden)) draft(0);   // Seite direkt mit #test geöffnet
     // Ansicht: Namen verschieben (Bearbeiten) oder wie auf der Website (mit Hover)
     const modes = [...document.querySelectorAll('[data-gk-mode]')];
     modes.forEach(m => m.addEventListener('click', () => {

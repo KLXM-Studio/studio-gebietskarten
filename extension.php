@@ -28,7 +28,7 @@ use Klxm\Gebietskarten\Repo;
 return [
     'name' => 'gebietskarten',
     'label' => 'Gebietskarten – Regionen, Kreise und Vertriebsgebiete auf freien Karten',
-    'version' => '0.11.2',
+    'version' => '0.11.3',
     'requires' => '>=1.0.0',
     'description' => 'Flächen einer Kartengrundlage (Deutschland: Länder, Kreise, Gemeinden – BKG VG250) zu Gebieten zusammenfassen, je Gebiet Infos pflegen und als zugängliche Karte ausgeben. Gebiete auch aus einer Datentabelle.',
     'author' => 'KLXM Crossmedia GmbH and contributors',
@@ -57,6 +57,9 @@ return [
             $x->blocks([G::BLOCK => [
                 'label' => __('Gebietskarte'), 'icon' => 'map-trifold', 'group' => 'Medien',
                 'help' => __('Karte mit Gebieten (Regionen, Kreise, Vertriebsgebiete). Karten und Gebiete pflegen Sie unter Gebietskarten.'),
+                // Seiten-Editor: Link zur Karte in der Verwaltung (Core\Blocks\AdminLinks)
+                'admin_links' => fn(array $d): array => can(G::PERM) ? [($m = Repo::map((int) ($d['map'] ?? 0))) ? ['label' => __('Karte „{title}“', ['title' => $m['title']]), 'short' => __('Karte'), 'href' => url(G::ADMIN . '/' . (int) $m['id'])]
+                    : ['label' => 'Gebietskarten', 'short' => __('Karten'), 'href' => url(G::ADMIN)]] : [],
                 'fields' => [
                     ['name' => 'map', 'label' => __('Karte'), 'type' => 'select', 'required' => true, 'options' => Repo::mapOptions(),
                         'help' => __('Neue Karten legen Sie unter Gebietskarten an.')],

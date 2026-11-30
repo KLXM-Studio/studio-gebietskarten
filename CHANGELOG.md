@@ -1,5 +1,9 @@
 # Changelog – Gebietskarten (`klxm/studio-gebietskarten`)
 
+## 0.11.3 (2026-11-30)
+
+- Seiten-Editor: Block verlinkt in die Verwaltung (`admin_links`, KLXM Studio `Core\Blocks\AdminLinks`; ältere Kerne ignorieren die Angabe).
+
 ## 0.11.2 (2026-11-30)
 
 - Reiter „Farben“ in Unterreitern: Gebiete · Grundkarte und Linien · Flächen. „Grundkarte und Linien“ zeigt links die große

@@ -502,4 +502,5 @@ return [
     'entfernen' => 'remove',
     'geht immer vor (z. B. eine Stadt hervorheben).' => 'always wins (e.g. to highlight a city).',
     'gilt für alle seine übrigen Flächen.' => 'applies to all its other areas.',
+    'Karte „{title}“' => 'Map “{title}”',
 ];

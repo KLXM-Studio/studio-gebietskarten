@@ -1,5 +1,14 @@
 # Changelog – Gebietskarten (`klxm/studio-gebietskarten`)
 
+## 0.12.0 (2026-12-01)
+
+- Ein Speichern für alles: „Weitere Angaben“ eines Gebiets gehören zur gemeinsamen Leiste („Nicht gespeichert: Zuordnung, Angaben zu
+  „Nord“), der zweite Knopf „Angaben speichern“ entfällt. Die Angaben folgen dem gewählten Gebiet, ohne die Seite neu zu laden.
+- Fehler behoben: „Angaben speichern“ schrieb Name, Farbe und Flächen mit dem Stand vom Laden der Seite zurück und überschrieb so
+  gerade gespeicherte Änderungen. Die Angaben speichern jetzt nur noch Link, Infotext, Bild und Kontakt.
+- Amtliche Schlüssel: „Flächen per Schlüssel“ im Seitenfeld übernimmt eine Liste auf die Karte. Leerer Name gilt nicht, Enter speichert.
+- Rückfragen (Löschen) erscheinen bei offenen Änderungen nur noch einmal; „Eintrag bearbeiten“ sichert offene Änderungen vorher.
+
 ## 0.11.3 (2026-11-30)
 
 - Seiten-Editor: Block verlinkt in die Verwaltung (`admin_links`, KLXM Studio `Core\Blocks\AdminLinks`; ältere Kerne ignorieren die Angabe).

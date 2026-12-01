@@ -39,7 +39,7 @@ echo \Core\Theme::capture(__DIR__ . '/_head.php', ['h1' => $map['title'], 'flash
     'lead' => Bases::levelLabel($map['base'], $map['level']) . ' · ' . $scopeText . ' · ' . (count($regions) === 1 ? __('1 Gebiet') : __('{n} Gebiete', ['n' => count($regions)]))]);
 
 $editorData = [
-    'save' => url($adm . '/zuordnung'), 'sort' => url($adm . '/reihenfolge'), 'preview' => url($adm . '/vorschau'),
+    'save' => url($adm . '/zuordnung'), 'sort' => url($adm . '/reihenfolge'), 'preview' => url($adm . '/vorschau'), 'details' => url($adm . '/gebiet'),
     'own' => $own, 'editable' => (bool) $editable,
     'regions' => array_map(fn($r) => ['id' => $r['id'], 'key' => $r['key'], 'name' => $r['name'], 'color' => $color($r), 'locked' => $locked[(int) $r['id']] ?? null, 'draft' => !empty($r['draft'])], $regions),
     'total' => count($geo['units']),
@@ -57,6 +57,7 @@ $editorData = [
     't' => ['assigned' => __('{unit} → {region}'), 'released' => __('{unit} ist keinem Gebiet mehr zugeordnet'), 'saved' => __('Zuordnung gespeichert.'),
         'unsaved' => __('Nicht gespeicherte Änderungen'), 'error' => __('Speichern fehlgeschlagen.'), 'none' => __('kein Gebiet'), 'leave' => __('Änderungen verwerfen?'),
         'locked' => __('{unit} gehört zu „{region}“ – {reason}'), 'moved' => __('„{name}“ an Position {pos} von {n}'), 'sortError' => __('Reihenfolge nicht gespeichert.'),
+        'detailsError' => __('Angaben konnten nicht geladen werden.'), 'keysBad' => __('Nicht in dieser Karte: {list}'),
         'saving' => __('Wird gespeichert …'), 'pick' => __('Gewählt: {region}'), 'free' => __('{n} {nouns} ohne Gebiet'), 'nouns' => $nouns,
         'nothing' => __('Erst unter „Gebiete“ ein Gebiet wählen.'), 'undo' => __('Rückgängig: {n} Änderung(en)'), 'hits' => __('{n} Treffer auf der Karte markiert'),
         'ownColor' => __('eigene Farbe'), 'autoColor' => __('automatisch'), 'remove' => __('entfernen'), 'removeColor' => __('Eigene Farbe von {unit} entfernen'),
@@ -210,7 +211,12 @@ if ($nearMissing && (can('settings.edit') || can(G::PERM))): ?>
       <div class="f"><label for="gk-insp-name"><?= e(__('Name')) ?></label><input id="gk-insp-name" maxlength="160" data-gk-insp-name></div>
       <?php endif; ?>
       <p class="f-help"><?= __('Farben wählen Sie im Reiter <a href="#farben">Farben</a>.') ?></p>
-      <p class="gk-insp__more"><a data-gk-insp-more href="#"><?= icon('pencil-simple') ?> <?= e($own ? __('Weitere Angaben: Link, Infotext, Bild, Kontakt') : __('Eintrag bearbeiten: Link, Infotext, Bild, Kontakt')) ?></a></p>
+      <p class="gk-insp__more"><a data-gk-insp-more href="#"<?= $own ? ' aria-expanded="false"' : '' ?>><?= icon('pencil-simple') ?> <?= e($own ? __('Weitere Angaben: Link, Infotext, Bild, Kontakt') : __('Eintrag bearbeiten: Link, Infotext, Bild, Kontakt')) ?></a></p>
+      <?php if ($own): ?>
+      <details class="gk-keys" data-gk-keys><summary><?= e(__('Flächen per Schlüssel')) ?></summary>
+        <div class="f"><label for="gk-keys-in"><?= e(__('Amtliche Schlüssel, durch Komma getrennt')) ?></label><textarea id="gk-keys-in" rows="3" data-gk-keys-in></textarea></div>
+        <button type="button" class="adm-btn adm-btn--small" data-gk-keys-go><?= e(__('Auf der Karte übernehmen')) ?></button></details>
+      <?php endif; ?>
     </section>
     <?php endif; ?>
     <?php if ($editable && $free): ?>
@@ -229,35 +235,8 @@ if ($nearMissing && (can('settings.edit') || can(G::PERM))): ?>
 </div>
 <script type="application/json" id="gk-ed-data"><?= json_encode($editorData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 
-<?php if ($own && $editRegion && ($reg = $byKey['r' . $editRegion] ?? null)):
-    $isOwn = $reg['color'] !== '' && $reg['color'][0] === '#';
-    // Name und Farbe stehen seit 0.10.0 nur im Seitenfeld „Gewähltes Gebiet“ (Reiter Gebiete) – hier die übrigen Angaben
-    $fields = [
-        ['name' => 'link', 'label' => __('Link (z. B. Seite des Gebiets)'), 'type' => 'link', 'width' => 'half'],
-        ['name' => 'media_id', 'label' => __('Bild'), 'type' => 'media', 'width' => 'half'],
-        ['name' => 'text', 'label' => __('Infotext'), 'type' => 'richtext'],
-        ['name' => 'contact', 'label' => __('Kontakt'), 'type' => 'textarea', 'max' => 2000, 'width' => 'half', 'help' => __('Mehrzeilig, z. B. Ansprechperson, E-Mail, Telefon.')],
-        ['name' => 'units', 'label' => __('Flächen (Schlüssel)'), 'type' => 'textarea', 'width' => 'half', 'help' => __('Amtliche Schlüssel, durch Komma getrennt – wird beim Klicken auf die Karte automatisch gepflegt.')],
-    ];
-    $vals = ['name' => $reg['name'], 'color' => $isOwn ? 'own' : $reg['color'], 'own_color' => $isOwn ? strtoupper($reg['color']) : '',
-        'color_dark' => $isOwn && $reg['color_dark'] !== '' ? strtoupper($reg['color_dark']) : '', 'link' => $reg['link'],
-        'text' => $reg['text'], 'media_id' => $reg['media_id'], 'contact' => $reg['contact'], 'units' => implode(', ', $reg['units'])];
-?>
-<section class="adm-card" id="gk-gebiet">
-  <h2><?= e(__('Weitere Angaben zu „{name}“', ['name' => $reg['name']])) ?></h2>
-  <p class="adm-muted"><?= e(__('Name und Farbe ändern Sie oben im Seitenfeld „Gewähltes Gebiet“.')) ?></p>
-  <form method="post" action="<?= e(url($adm . '/gebiet')) ?>" novalidate>
-    <?= csrf_field() ?><input type="hidden" name="g[id]" value="<?= (int) $reg['id'] ?>">
-    <input type="hidden" name="g[name]" value="<?= e($reg['name']) ?>"><input type="hidden" name="g[color]" value="<?= e($isOwn ? 'own' : $reg['color']) ?>">
-    <input type="hidden" name="g[own_color]" value="<?= e($isOwn ? $reg['color'] : '') ?>"><input type="hidden" name="g[color_dark]" value="<?= e($reg['color_dark']) ?>">
-    <div class="adm-fields"><?= Fields::renderForm($fields, $vals, [], 'g') ?></div>
-    <div class="adm-savebar"><button class="adm-btn adm-btn--primary"><?= e(__('Angaben speichern')) ?></button></div>
-  </form>
-  <form method="post" action="<?= e(url($adm . '/gebiet/' . (int) $reg['id'] . '/loeschen')) ?>" data-confirm="<?= e(__('Gebiet „{name}“ löschen? Seine Flächen sind danach keinem Gebiet zugeordnet.', ['name' => $reg['name']])) ?>">
-    <?= csrf_field() ?><button class="adm-btn adm-btn--small adm-btn--ghost"><?= e(__('Gebiet löschen')) ?></button>
-  </form>
-</section>
-<?php endif; ?>
+<?php // Weitere Angaben folgen dem gewählten Gebiet; ein Speichern für alles (Leiste unten) ?>
+<div data-gk-details><?php if ($own && $editRegion && ($reg = $byKey['r' . $editRegion] ?? null)) echo \Core\Theme::capture(__DIR__ . '/_gebiet.php', ['adm' => $adm, 'reg' => $reg]); ?></div>
 </div>
 
 <?php
@@ -586,4 +565,4 @@ $scheme = '<div class="gk-prev-switch" role="group" aria-label="' . e(__('Farbsc
 </div>
 <script type="application/json" id="gk-bar-data"><?= json_encode(['t' => ['changes' => __('Nicht gespeichert: {list}'), 'saving' => __('Wird gespeichert …'), 'saved' => __('Alles gespeichert.'),
     'discard' => __('Alle nicht gespeicherten Änderungen verwerfen?'), 'gebiete' => __('Zuordnung'), 'farben' => __('Farben und Namen der Gebiete'), 'grundkarte' => __('Grundkarte und Linien'), 'darstellung' => __('Aussehen und Namen'),
-    'einstellungen' => __('Einstellungen'), 'failed' => __('Nicht alles gespeichert – bitte Hinweise prüfen.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+    'angaben' => __('Angaben zu {list}'), 'einstellungen' => __('Einstellungen'), 'failed' => __('Nicht alles gespeichert – bitte Hinweise prüfen.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>

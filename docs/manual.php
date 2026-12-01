@@ -38,8 +38,12 @@
     Schalter <b>Zoomen</b> zoomen Sie frei – mit dem Scrollrad, mit zwei Fingern oder mit <b>−</b>/<b>+</b>; Ziehen verschiebt dann die
     Karte, ein Klick ordnet weiter zu, <b>Einpassen</b> zeigt wieder alle Gebiete. Ist der Schalter aus, scrollt die Seite wie gewohnt und
     Ziehen malt – der Ausschnitt bleibt stehen. Das ändert nur Ihre Ansicht zum Bearbeiten, nicht die Website.</p>
-  <p><b>Gewähltes Gebiet:</b> Unter der Liste der Gebiete benennen Sie das gewählte Gebiet um; Link, Infotext, Bild und Kontakt erreichen
-    Sie über „Weitere Angaben“ bzw. „Eintrag bearbeiten“.</p>
+  <p><b>Gewähltes Gebiet:</b> Unter der Liste der Gebiete benennen Sie das gewählte Gebiet um; bei Karten aus einer
+    Datentabelle führt „Eintrag bearbeiten“ zum Eintrag (offene Änderungen werden vorher gespeichert). Bei eigenen Gebieten öffnet
+    <b>Weitere Angaben</b> Link, Infotext, Bild und Kontakt unter der Karte – sie wechseln mit dem gewählten Gebiet. <b>Flächen per
+    Schlüssel</b> übernimmt eine Liste amtlicher Schlüssel.</p>
+  <p><b>Ein Speichern für alles:</b> Die Leiste unten nennt, was noch offen ist (Zuordnung, Namen, Angaben zu einzelnen Gebieten …), und
+    speichert alles zusammen – auch Angaben mehrerer Gebiete.</p>
 
   <h3 id="gebietskarten-farben">Farben</h3>
   <p>Alle Farben stehen im Reiter <b>Farben</b> (Unterreiter <i>Gebiete</i>, <i>Grundkarte und Linien</i>, <i>Flächen</i>) – mit derselben Arbeitskarte wie unter Gebiete. Es gilt immer: <b>eigene Farbe einer Fläche</b>

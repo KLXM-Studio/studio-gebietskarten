@@ -254,6 +254,19 @@ final class Repo
         return (int) $id;
     }
 
+    /** Weitere Angaben eines Gebiets (ohne Name, Farbe, Flächen) */
+    public static function saveDetails(array $reg, array $in): void
+    {
+        app()->db->update(self::REGIONS, [
+            'link' => mb_substr(trim((string) ($in['link'] ?? '')), 0, 191),
+            'text' => \Core\Sanitizer::block((string) ($in['text'] ?? '')),
+            'media_id' => ($mid = (int) ($in['media_id'] ?? 0)) > 0 ? $mid : null,
+            'contact' => mb_substr(trim((string) ($in['contact'] ?? '')), 0, 2000),
+            'updated_at' => now(),
+        ], 'id = ?', [(int) $reg['id']]);
+        self::touch((int) $reg['map_id']);
+    }
+
     /**
      * Zuordnung aus der Verwaltung (Klick auf die Karte, Liste): je Gebiet die vollständige Liste der Einheiten.
      * @param array<int, list<string>> $byRegion

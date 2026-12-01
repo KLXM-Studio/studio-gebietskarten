@@ -49,14 +49,14 @@
     const bd = (() => { try { return JSON.parse(document.getElementById('gk-bar-data')?.textContent || 'null'); } catch { return null; } })();
     const parts = new Map();
     const dirty = new Set();
-    if (!el || !bd) return { add() {}, dirty() {}, on: false };
+    if (!el || !bd) return { add() {}, dirty() {}, on: false, pending: () => false, save() {}, flush: async () => true };
     document.documentElement.classList.add('gk-js');
     const tb = (k, p = {}) => (bd.t[k] || k).replace(/\{(\w+)\}/g, (_, n) => p[n] ?? '');
     const msg = el.querySelector('[data-gk-bar-msg]');
     const saveBtn = el.querySelector('[data-gk-bar-save]');
     const show = () => {
       el.hidden = dirty.size === 0;
-      if (dirty.size) msg.textContent = tb('changes', { list: [...parts.keys()].filter(k => dirty.has(k)).map(k => tb(k)).join(', ') });
+      if (dirty.size) msg.textContent = tb('changes', { list: [...parts.keys()].filter(k => dirty.has(k)).map(k => tb(k, parts.get(k).label ? { list: parts.get(k).label() } : {})).join(', ') });
     };
     // alle geänderten Teile außer den Einstellungen (Formular) speichern
     const saveParts = async () => {
@@ -67,13 +67,13 @@
       }
       return ok;
     };
-    // andere Formulare der Seite (Neues Gebiet, Veröffentlichen, Weitere Angaben, Kartendaten …) laden die Seite neu – vorher sichern
+    // andere Formulare der Seite (Neues Gebiet, Veröffentlichen, Gebiet löschen, Kartendaten …) laden die Seite neu – vorher sichern
     document.addEventListener('submit', async e => {
       const f = e.target;
-      if (f.matches('[data-gk-settings]') || f.dataset.gkSaved || ![...dirty].some(k => k !== 'einstellungen')) return;
+      if (f.matches('[data-gk-settings], [data-gk-detform]') || ((f.dataset.confirm || e.submitter?.dataset.confirm) && !f.dataset.confirmed) || f.dataset.gkSaved || ![...dirty].some(k => k !== 'einstellungen')) return;
       e.preventDefault();
       msg.textContent = tb('saving');
-      if (await saveParts()) { f.dataset.gkSaved = '1'; dirty.delete('einstellungen'); show(); f.requestSubmit(); }
+      if (await saveParts()) { f.dataset.gkSaved = '1'; if (f.dataset.confirm) f.dataset.confirmed = '1'; dirty.delete('einstellungen'); show(); f.requestSubmit(); }
       else { show(); msg.textContent = tb('failed') + ' ' + msg.textContent; }
     });
     saveBtn.addEventListener('click', async () => {
@@ -95,7 +95,8 @@
     document.addEventListener('keydown', e => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && dirty.size) { e.preventDefault(); saveBtn.click(); }
     });
-    return { on: true, add: (k, p) => parts.set(k, p), dirty: (k, on) => { if (on) dirty.add(k); else dirty.delete(k); show(); } };
+    const flush = async () => { msg.textContent = tb('saving'); const ok = await saveParts(); show(); if (!ok) msg.textContent = tb('failed') + ' ' + msg.textContent; return ok; };
+    return { on: true, pending: () => dirty.size > 0, save: () => { if (dirty.size && !saveBtn.disabled) saveBtn.click(); }, flush, add: (k, p) => parts.set(k, p), dirty: (k, on) => { if (on) dirty.add(k); else dirty.delete(k); show(); } };
   })();
 
   // Reiter: Gebiete · Beschriftungen · Aussehen · Einstellungen (Adresse #gebiete …; alte Anker #gk-… führen zum passenden Reiter)
@@ -493,11 +494,20 @@
     const r = regions.get(activeId());
     if (!r) return;
     rpaint[r.key] = { ...rawOf(r.key), name: e.target.value };
+    nameOf(activeId(), e.target.value.trim() || r.name);
     fillInsp();
     syncPaint();
     const li = document.querySelector(`.gk-ed__reg[data-id="${activeId()}"] .gk-pot__name`);
-    if (li) li.textContent = e.target.value;
+    if (li) li.textContent = e.target.value.trim() || r.name;
   });
+  // leerer Name gilt nicht: beim Verlassen kommt der bisherige zurück; Enter speichert (Leiste)
+  gInsp?.querySelector('[data-gk-insp-name]')?.addEventListener('change', e => {
+    const r = regions.get(activeId());
+    if (!r || e.target.value.trim()) return;
+    e.target.value = r.name;
+    e.target.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  gInsp?.querySelector('[data-gk-insp-name]')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); bar.save(); } });
   insp?.querySelector('[data-gk-insp-color]')?.addEventListener('change', e => {
     const v = e.target.value;
     if (v === 'own') { const cur = sLight[regions.get(cSel()).key] || fillOf(regions.get(cSel()).key); setRegion({ c: /^#/.test(cur) ? cur : '#5b8c5a', d: '' }); }
@@ -542,6 +552,105 @@
     } catch { say(tx('error')); return false; }
   };
   bar.add('farben', { save: savePaint });
+
+  // ---------------------------------------------------------------- Weitere Angaben (eigene Gebiete): folgen dem gewählten Gebiet,
+  // gespeichert über die Leiste. Je Gebiet ein Formular (einmal geladen, bleibt mit offenen Eingaben stehen). Vergleichsstand ist der
+  // Inhalt vor der ersten Eingabe – der Editor darf Leeres beim Aufbau umschreiben, ohne dass es als Änderung zählt.
+  const detBox = document.querySelector('[data-gk-details]');
+  const detMore = gInsp?.querySelector('[data-gk-insp-more]');
+  const details = new Map();   // id → { el, form, base }
+  let detOpen = false, detSeq = 0;
+  const detState = form => new URLSearchParams([...new FormData(form)].filter(([k]) => /^d\d/.test(k)).map(([k, v]) => [k, String(v)])).toString();
+  const detDirty = d => d.base !== null && detState(d.form) !== d.base;
+  function nameOf(id, name) { const el = details.get(id)?.el.querySelector('[data-gk-det-name]'); if (el) el.textContent = name; }
+  const detSync = () => bar.dirty('angaben', [...details.values()].some(detDirty));
+  const detAdopt = (id, el) => {
+    const d = { el, form: el.querySelector('[data-gk-detform]'), base: null };
+    const snap = () => { if (d.base === null) d.base = detState(d.form); };
+    ['pointerdown', 'focusin', 'beforeinput', 'dragenter'].forEach(t => d.form.addEventListener(t, snap, true));
+    ['input', 'change'].forEach(t => d.form.addEventListener(t, detSync));
+    d.form.addEventListener('submit', e => { e.preventDefault(); bar.save(); });
+    details.set(id, d);
+    return d;
+  };
+  const detShow = async id => {
+    const mine = ++detSeq;
+    let d = details.get(id);
+    if (!d) {
+      try {
+        const res = await fetch(`${data.details}/${id}/angaben`, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+        const el = res.ok && !res.redirected ? new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('[data-gk-det]') : null;
+        if (!el) throw new Error();
+        d = details.get(id);
+        if (!d) { el.hidden = true; detBox.append(el); window.CMSAdmin?.init?.(el); d = detAdopt(id, el); nameOf(id, rawOf(regions.get(id).key).name || regions.get(id).name); }
+      } catch { say(tx('detailsError')); detMore.title = tx('detailsError'); return null; }
+    }
+    if (mine !== detSeq) return null;   // inzwischen anderes Gebiet gewählt oder geschlossen
+    details.forEach((x, k) => { x.el.hidden = k !== id; if (k === id) x.el.id = 'gk-gebiet'; else x.el.removeAttribute('id'); });
+    return d;
+  };
+  const detToggle = async (id, on, jump) => {
+    detOpen = on;
+    detMore?.setAttribute('aria-expanded', String(on));
+    if (!on) { detSeq++; details.forEach(x => { x.el.hidden = true; }); return; }
+    const d = await detShow(id);
+    if (d && jump) { d.el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); d.el.querySelector('input:not([type=hidden])')?.focus({ preventScroll: true }); }
+  };
+  if (detBox && data.own && bar.on) {
+    const first = detBox.querySelector('[data-gk-det]');
+    if (first) { const id = first.dataset.gkDet; detAdopt(id, first); detOpen = true; detMore?.setAttribute('aria-expanded', 'true'); }
+    detMore?.addEventListener('click', e => { e.preventDefault(); detToggle(activeId(), !detOpen, true); });
+    document.querySelector('.gk-ed__regions')?.addEventListener('click', e => {
+      const a = e.target.closest('.gk-ed__acts a');
+      const id = a?.closest('[data-id]')?.dataset.id;
+      if (!id) return;
+      e.preventDefault();
+      choose(id);
+      detToggle(id, true, true);
+    });
+    bar.add('angaben', {
+      label: () => [...details].filter(([, d]) => detDirty(d)).map(([id]) => { const r = regions.get(id); return `„${rawOf(r.key).name || r.name}“`; }).join(', '),
+      save: async () => {
+        let ok = true;
+        for (const d of details.values()) {
+          if (!detDirty(d)) continue;
+          const err = d.el.querySelector('[data-gk-det-err]');
+          const sent = detState(d.form);
+          let json = {};
+          try {
+            const res = await fetch(d.form.action, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-Token': csrf() }, body: new FormData(d.form) });
+            json = await res.json();
+          } catch { /* Meldung unten */ }
+          err.hidden = !!json.ok;
+          err.textContent = json.ok ? '' : (json.message || json.error || tx('error'));
+          if (json.ok) { d.base = sent; setPreview(json.preview); } else { ok = false; detToggle(d.el.dataset.gkDet, true, true); }
+        }
+        return ok && ![...details.values()].some(detDirty);
+      },
+    });
+  }
+  // Datentabelle: „Eintrag bearbeiten“ verlässt die Karte – offene Änderungen vorher sichern
+  if (!data.own) document.querySelectorAll('[data-gk-insp-more], .gk-ed__acts a').forEach(a => a.addEventListener('click', async e => {
+    if (!bar.pending() || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    if (await bar.flush()) window.location.href = a.href;
+  }));
+  // Flächen per Schlüssel: Liste einfügen → als ein Schritt auf der Karte (gespeichert wie jede Zuordnung)
+  const keysIn = document.querySelector('[data-gk-keys-in]');
+  document.querySelector('[data-gk-keys-go]')?.addEventListener('click', () => {
+    const list = [...new Set((keysIn.value.match(/\d{2,12}/g) || []))];
+    const bad = list.filter(u => !(u in names)), good = new Set(list.filter(u => u in names));
+    const id = activeId();
+    begin();
+    [...owner].forEach(([u, rid]) => { if (rid === id && !good.has(u)) apply(u, ''); });
+    good.forEach(u => apply(u, id));
+    end();
+    keysIn.setCustomValidity(bad.length ? tx('keysBad', { list: bad.join(', ') }) : '');
+    keysIn.reportValidity();
+  });
+  keysIn?.addEventListener('input', () => keysIn.setCustomValidity(''));
+  const fillKeys = () => { if (keysIn && document.activeElement !== keysIn) keysIn.value = [...owner].filter(([, rid]) => rid === activeId()).map(([u]) => u).sort().join(', '); };
+  document.querySelector('[data-gk-keys]')?.addEventListener('toggle', fillKeys);
   paintDraft = () => {
     const units = {};
     upaint.forEach((v, u) => { units[u] = v; });
@@ -617,6 +726,7 @@
   const isDirty = () => { if (owner.size !== saved.size) return true; for (const [u, r] of owner) if (saved.get(u) !== r) return true; return false; };
   const sync = () => {
     bar.dirty('gebiete', isDirty());
+    fillKeys();
     if (undoBtn) undoBtn.disabled = !undo.length;
     if (redoBtn) redoBtn.disabled = !redo.length;
   };
@@ -680,6 +790,8 @@
     document.querySelectorAll('.gk-ed__reg').forEach(li => li.classList.toggle('is-active', li.dataset.id === activeId()));
     repaintAll();
     fillInsp();
+    fillKeys();
+    if (detOpen && data.own) detToggle(activeId(), true, false);
     say(tx('pick', { region: regions.get(activeId())?.name || '' }));
   };
   document.querySelector('.gk-ed__regions')?.addEventListener('change', e => { if (e.target.matches('[data-gk-pot]')) onPick(); });

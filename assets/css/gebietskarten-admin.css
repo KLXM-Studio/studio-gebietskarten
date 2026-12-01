@@ -285,6 +285,14 @@ html.adm-ui[data-theme="dark"] .gk-u.is-free, html.adm-ui[data-theme="dark"] .gk
 .gk-insp__sw { width: 2rem; height: 2rem; margin: 0; border-radius: 6px; flex: none; }
 .gk-insp__own { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
 .gk-insp__more { margin: 0; font-size: .875rem; }
+.gk-js .gk-nojs { display: none; }
+.gk-det[hidden] { display: none; }
+.gk-det { scroll-margin-top: 5rem; }
+.gk-det h2 span { overflow-wrap: anywhere; }
+.gk-det__err { color: var(--adm-danger, #b3261e); font-weight: 600; }
+.gk-det form + form { margin-top: 1rem; }
+.gk-keys summary { cursor: pointer; font-size: .875rem; }
+.gk-keys .f { margin: .5rem 0; }
 .gk-insp__more .ico { width: 1em; height: 1em; vertical-align: -.125em; }
 .gk-insp [data-gk-insp-where] { margin: 0; }
 @media (max-width: 69.99rem) { .gk-ed__side > .gk-insp { order: -1; } }

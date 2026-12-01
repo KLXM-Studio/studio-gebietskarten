@@ -252,22 +252,55 @@ final class AdminController extends \Core\Http\Controllers\Admin\AdminController
         return $this->to(Gebietskarten::ADMIN . '/' . $m['id'], 'success', __('Zuordnung gespeichert.'));
     }
 
+    /** Neues Gebiet einer eigenen Karte (bestehende Gebiete: Name und Farbe paint(), Flächen assign(), übrige Angaben saveDetails()) */
     public function saveRegion(Request $r, string $id): Response
     {
         $m = $this->mapOr404($id);
         if ($m['source'] === 'table') throw new HttpException(422);
-        $in = (array) ($r->post['g'] ?? []);
-        $rid = (int) ($in['id'] ?? 0);
-        if ($rid && !($reg = Repo::region($rid)) || ($rid && $reg['map_id'] !== $m['id'])) throw new HttpException(404);
-        if (($in['color'] ?? '') === 'own') $in['color'] = (string) ($in['own_color'] ?? '');
-        else $in['color_dark'] = '';
-        // Link über die Core-Linkauswahl (Fields, Typ link): page:ID, entry:…, /pfad oder https://…
-        [$vals, $errs] = \Core\Fields::sanitize([['name' => 'link', 'type' => 'link'], ['name' => 'text', 'type' => 'richtext'], ['name' => 'media_id', 'type' => 'media']], $in);
-        if (isset($errs['link'])) $vals['link'] = '';
-        $in = $vals + $in;
-        if (!isset($in['units']) && $rid) $in['units'] = Repo::region($rid)['units'] ?? [];
-        $new = Repo::saveRegion($m['id'], $rid ?: null, $in);
-        return $this->to(Gebietskarten::ADMIN . '/' . $m['id'] . '?gebiet=' . $new . '#gk-gebiete', 'success', $rid ? __('Gebiet gespeichert.') : __('Gebiet angelegt.'));
+        $new = Repo::saveRegion($m['id'], null, ['name' => (string) (((array) ($r->post['g'] ?? []))['name'] ?? '')]);
+        return $this->to(Gebietskarten::ADMIN . '/' . $m['id'] . '?gebiet=' . $new . '#gebiete', 'success', __('Gebiet angelegt.'));
+    }
+
+    /** @return list<array<string, mixed>> Felder „Weitere Angaben“ eines eigenen Gebiets */
+    public static function detailFields(): array
+    {
+        return [
+            ['name' => 'link', 'label' => __('Link (z. B. Seite des Gebiets)'), 'type' => 'link', 'width' => 'half'],
+            ['name' => 'media_id', 'label' => __('Bild'), 'type' => 'media', 'width' => 'half'],
+            ['name' => 'text', 'label' => __('Infotext'), 'type' => 'richtext'],
+            ['name' => 'contact', 'label' => __('Kontakt'), 'type' => 'textarea', 'max' => 2000, 'width' => 'half', 'help' => __('Mehrzeilig, z. B. Ansprechperson, E-Mail, Telefon.')],
+        ];
+    }
+
+    private function ownRegion(array $m, string $rid): array
+    {
+        $reg = $m['source'] === 'table' ? null : Repo::region((int) $rid);
+        if (!$reg || $reg['map_id'] !== $m['id']) throw new HttpException(404);
+        return $reg;
+    }
+
+    /** Formular „Weitere Angaben“ (Teil der Seite, der Editor lädt es je Gebiet) */
+    public function details(Request $r, string $id, string $rid): Response
+    {
+        $m = $this->mapOr404($id);
+        $reg = $this->ownRegion($m, $rid);
+        return self::secure(new Response(\Core\Theme::capture(Gebietskarten::dir() . '/views/admin/_gebiet.php', ['adm' => Gebietskarten::ADMIN . '/' . $m['id'], 'reg' => $reg]), 200));
+    }
+
+    /** Weitere Angaben speichern – nur Link, Infotext, Bild, Kontakt; Name, Farbe und Flächen bleiben unberührt */
+    public function saveDetails(Request $r, string $id, string $rid): Response
+    {
+        $m = $this->mapOr404($id);
+        $reg = $this->ownRegion($m, $rid);
+        [$vals, $errs] = \Core\Fields::sanitize(self::detailFields(), (array) ($r->post['d' . $reg['id']] ?? []));
+        $json = $r->wantsJson();
+        if ($errs) {
+            $msg = implode(' ', array_map('strval', $errs));
+            return $json ? Response::json(['ok' => false, 'message' => $msg]) : $this->to(Gebietskarten::ADMIN . '/' . $m['id'] . '?gebiet=' . $reg['id'] . '#gk-gebiet', 'error', $msg);
+        }
+        Repo::saveDetails($reg, $vals);
+        if ($json) return Response::json(['ok' => true, 'preview' => Render::html((array) Repo::map($m['id']), ['preview' => true, 'assets' => false])]);
+        return $this->to(Gebietskarten::ADMIN . '/' . $m['id'] . '?gebiet=' . $reg['id'] . '#gk-gebiet', 'success', __('Gebiet gespeichert.'));
     }
 
     /**

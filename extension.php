@@ -28,7 +28,7 @@ use Klxm\Gebietskarten\Repo;
 return [
     'name' => 'gebietskarten',
     'label' => 'Gebietskarten – Regionen, Kreise und Vertriebsgebiete auf freien Karten',
-    'version' => '0.11.3',
+    'version' => '0.12.0',
     'requires' => '>=1.0.0',
     'description' => 'Flächen einer Kartengrundlage (Deutschland: Länder, Kreise, Gemeinden – BKG VG250) zu Gebieten zusammenfassen, je Gebiet Infos pflegen und als zugängliche Karte ausgeben. Gebiete auch aus einer Datentabelle.',
     'author' => 'KLXM Crossmedia GmbH and contributors',
@@ -122,6 +122,8 @@ return [
             $r->post(G::ADMIN . '/{id}', [$c, 'save'], $p);
             $r->post(G::ADMIN . '/{id}/zuordnung', [$c, 'assign'], $p);
             $r->post(G::ADMIN . '/{id}/gebiet', [$c, 'saveRegion'], $p);
+            $r->get(G::ADMIN . '/{id}/gebiet/{rid}/angaben', [$c, 'details'], $p);
+            $r->post(G::ADMIN . '/{id}/gebiet/{rid}/angaben', [$c, 'saveDetails'], $p);
             $r->post(G::ADMIN . '/{id}/eintrag', [$c, 'createEntry'], $p);
             $r->post(G::ADMIN . '/{id}/farben', [$c, 'paint'], $p);
             $r->post(G::ADMIN . '/{id}/eintrag/{eid}/veroeffentlichen', [$c, 'publishEntry'], $p);
